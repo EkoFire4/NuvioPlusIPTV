@@ -1030,6 +1030,11 @@ class SportsRepository @Inject constructor(
 
     fun channelsForPicker(): List<LiveChannel> = channelStore.displayChannels.value
 
+    /** A league's table, or null when it couldn't be fetched. */
+    internal suspend fun table(league: League): List<LeagueTable>? = withContext(Dispatchers.IO) {
+        runCatching { parseTables(feeds.standingsRaw(league)) }.getOrNull()
+    }
+
     // ------------------------------------------------------------------ days
 
     fun dayStart(offset: Int): Long = Calendar.getInstance().apply {
