@@ -51,6 +51,11 @@ jobs:
         run: |
           set -o pipefail
           if [ -z "$LIVETV_APP_KEY" ]; then echo "::warning::Original cloud and sports service access not verified"; fi
+          export NUVIO_RELEASE_STORE_FILE="$RUNNER_TEMP/baseline-test.jks"
+          export NUVIO_RELEASE_KEY_ALIAS=androiddebugkey
+          export NUVIO_RELEASE_KEY_PASSWORD=android
+          export NUVIO_RELEASE_STORE_PASSWORD=android
+          keytool -genkeypair -keystore "$NUVIO_RELEASE_STORE_FILE" -storetype JKS -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           chmod +x gradlew
           ./gradlew :app:assembleFullDebug --stacktrace --max-workers=2 2>&1 | tee "$RUNNER_TEMP/baseline.log"
       - uses: actions/upload-artifact@v4
