@@ -60,7 +60,8 @@ internal class SportsMatcher(
         val onlyGame: String? = null,
         val exclusions: SportsGuideTitleExclusions = SportsGuideTitleExclusions.Empty,
         /** Your channel order (Backups & Game Channels): which channels a game keeps when it has too many. */
-        val channelSort: SportsChannelSort = SportsChannelSort()
+        val channelSort: SportsChannelSort = SportsChannelSort(),
+        val reliability: (LiveChannel) -> Double = { 0.5 }
     )
 
     /** One guide find from step 1, kept to be used again while the guide and the half-hour's games stay the same. */
@@ -358,7 +359,8 @@ internal class SportsMatcher(
             // Every channel the guide has for it (FHD/HD/SD copies are folded into one row on the
             // game page, other regions under "+ N from other regions"), so nothing the guide shows
             // is left out. 40 is only a guard against a runaway list; it costs no extra searching.
-            val ranked = orderedMatches(list, input.settings.bestChannelFirst, rank) { quality(it.channel) }
+            val reliability = list.associate { it.channel.key to input.reliability(it.channel) }
+            val ranked = orderedMatches(list, input.settings.bestChannelFirst, rank, { reliability[it.channel.key] ?: 0.5 }) { quality(it.channel) }
             return capMatches(ranked, input.channelSort) { quality(it.channel).height }
         }
         fun urgent(ev: SportsEvent) = ev.state == GameState.LIVE ||
@@ -1954,6 +1956,7 @@ internal class SportsMatcher(
 
         private fun orderedMatches(
             list: List<ChannelMatch>, bestFirst: Boolean, rank: (LiveChannel) -> Int,
+            reliability: (ChannelMatch) -> Double = { 0.5 },
             quality: (ChannelMatch) -> SportsReportedQuality,
         ): List<ChannelMatch> {
             fun band(score: Int) = when {
@@ -1967,6 +1970,7 @@ internal class SportsMatcher(
                 compareByDescending<ChannelMatch> { if (band(it.score) == 3) 1 else 0 }
                     .thenByDescending { rank(it.channel) }
                     .thenByDescending { band(it.score) }
+                    .thenByDescending { reliability(it) }
                     .thenByDescending { quality(it).height }
                     .thenByDescending { quality(it).frameRate }
                     .thenByDescending { it.score }
