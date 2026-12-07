@@ -49,6 +49,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -99,6 +100,9 @@ private fun splitSubtitle(ev: SportsEvent): Pair<String?, String?> {
 }
 
 // ------------------------------------------------------------------ the page
+
+/** The giant card: tall enough to fill most of the screen, with one row showing under it. */
+internal val HERO_HEIGHT = 300.dp
 
 /** Where a highlighted row sits in the list: its heading just below the top, so two rows show whole. */
 private val ROW_TOP_INSET = 33.dp
@@ -194,7 +198,8 @@ internal fun MyTeamsRows(
     Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 28.dp, top = 20.dp, bottom = 24.dp)) {
         header()
         Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth().height(168.dp)) {
+        // Giant when it has the width to itself; the old size when the video window is beside it.
+        Row(Modifier.fillMaxWidth().height(if (videoOn) 168.dp else HERO_HEIGHT)) {
             if (hero != null) {
                 HeroCard(
                     ev = hero,
@@ -205,6 +210,8 @@ internal fun MyTeamsRows(
                     use24h = use24h,
                     hideScores = settings.hideScores,
                     channel = channelOf(hero),
+                    found = matches[hero.id].orEmpty(),
+                    big = !videoOn,
                     playing = playing(hero),
                     reminded = follows.reminders.any { it.eventId == hero.id },
                     modifier = Modifier.weight(1f).fillMaxHeight().focusRequester(heroReq).onFocusChanged { if (it.isFocused) onFocusKey("hero") },
@@ -450,7 +457,7 @@ private fun OutlineBadge(text: String, color: Color) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HeroCard(
+internal fun HeroCard(
     ev: SportsEvent,
     index: Int,
     count: Int,
@@ -459,6 +466,9 @@ private fun HeroCard(
     use24h: Boolean,
     hideScores: Boolean,
     channel: String?,
+    /** Your channels for this game, best first (empty: only the broadcaster's name is known). */
+    found: List<ChannelMatch>,
+    big: Boolean,
     playing: Boolean,
     reminded: Boolean,
     modifier: Modifier,
@@ -530,23 +540,44 @@ private fun HeroCard(
             Spacer(Modifier.weight(1f))
             if (sides.size == 2) {
                 val showScore = ev.hasScore && !hideScores
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        TeamLogo(sides[0].team, 50.dp)
-                        Spacer(Modifier.width(10.dp))
-                        LiveText(sides[0].team.name, color = Color.White, size = 19.sp, weight = FontWeight.Black, maxLines = 1)
-                    }
+                val score: @Composable () -> Unit = {
                     Box(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 12.dp, vertical = 4.dp),
+                        Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = if (big) 24.dp else 12.dp, vertical = if (big) 8.dp else 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (showScore) ScoreLabel("${sides[0].score} – ${sides[1].score}", false, 24.sp)
-                        else LiveText(if (sport.homeFirst) "VS" else "AT", color = Color.White, size = 14.sp, weight = FontWeight.Black)
+                        if (showScore) ScoreLabel("${sides[0].score} – ${sides[1].score}", false, if (big) 68.sp else 24.sp)
+                        else LiveText(if (sport.homeFirst) "VS" else "AT", color = Color.White, size = if (big) 36.sp else 14.sp, weight = FontWeight.Black)
                     }
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                        LiveText(sides[1].team.name, color = Color.White, size = 19.sp, weight = FontWeight.Black, maxLines = 1)
+                }
+                if (big) {
+                    // Each badge above its name, so the height is put to use.
+                    val team: @Composable (Side, Modifier) -> Unit = { side, m ->
+                        Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
+                            TeamLogo(side.team, 124.dp)
+                            Spacer(Modifier.height(10.dp))
+                            LiveText(side.team.name, Modifier.fillMaxWidth(), color = Color.White, size = 28.sp, weight = FontWeight.Black, maxLines = 2, align = TextAlign.Center)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        team(sides[0], Modifier.weight(1f))
+                        score()
+                        team(sides[1], Modifier.weight(1f))
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            TeamLogo(sides[0].team, 50.dp)
+                            Spacer(Modifier.width(10.dp))
+                            LiveText(sides[0].team.name, Modifier.weight(1f), color = Color.White, size = 19.sp, weight = FontWeight.Black, maxLines = 1)
+                        }
                         Spacer(Modifier.width(10.dp))
-                        TeamLogo(sides[1].team, 50.dp)
+                        score()
+                        Spacer(Modifier.width(10.dp))
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            LiveText(sides[1].team.name, Modifier.weight(1f), color = Color.White, size = 19.sp, weight = FontWeight.Black, maxLines = 1, align = TextAlign.End)
+                            Spacer(Modifier.width(10.dp))
+                            TeamLogo(sides[1].team, 50.dp)
+                        }
                     }
                 }
             } else if (look != null) {
@@ -555,8 +586,21 @@ private fun HeroCard(
             }
             Spacer(Modifier.weight(1f))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // How sure the match is, and the channel OK-and-hold will play.
+                val best = found.firstOrNull()
+                if (best != null) {
+                    SportsBadge(
+                        if (best.sure) "CONFIRMED" else "POSSIBLE",
+                        if (best.sure) Color.White else Color(0xFF4A3B12),
+                        if (best.sure) Color.Black else Color(0xFFFFD978)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    LiveText(best.channel.name, Modifier.widthIn(max = if (big) 220.dp else 110.dp), color = Color.White, size = 12.sp, weight = FontWeight.Black, maxLines = 1)
+                    if (big && found.size > 1) LiveText("  +${found.size - 1} more", color = Color.White.copy(alpha = 0.7f), size = 11.sp, weight = FontWeight.Bold)
+                    Spacer(Modifier.width(14.dp))
+                }
                 OneLine(
-                    listOfNotNull(league?.name, round, whenLabel(ev, now, use24h, hideScores), place, channel).joinToString("  ·  "),
+                    listOfNotNull(league?.name, round, whenLabel(ev, now, use24h, hideScores), place, channel.takeIf { best == null }).joinToString("  ·  "),
                     Color.White, 12.sp, FontWeight.SemiBold, Modifier.weight(1f)
                 )
                 if (count > 1) {

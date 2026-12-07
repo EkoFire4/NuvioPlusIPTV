@@ -771,7 +771,7 @@ internal fun GameHeaderBands(ev: SportsEvent, hideScores: Boolean) {
 
 /**
  * A channel on the game page: its logo, name and what's on, a tag saying how sure we are
- * (SHOWING IT, or MAYBE with the reason when highlighted), the picture quality, and the show's
+ * (CONFIRMED or POSSIBLE, with the reason underneath), the picture quality, and the show's
  * progress along the bottom.
  */
 @Composable
@@ -821,9 +821,13 @@ internal fun SportsChannelRow(
                     }
                 }
                 val line = when {
-                    focused && !m.sure -> "Guess: ${m.how}"
                     finished -> if (m.catchup) "Replay from the start" else "No replay on this channel"
-                    else -> m.program?.title?.takeIf { it != m.channel.name } ?: m.channel.group
+                    // Always say why this channel is listed, then what's on it (or its group).
+                    else -> listOfNotNull(
+                        m.how,
+                        (m.program?.title?.takeIf { it != m.channel.name && !m.how.contains(it) }
+                            ?: m.channel.group.takeIf { m.program == null && it.isNotBlank() })
+                    ).joinToString(" · ")
                 }.let { base ->
                     val p = m.program
                     if (p != null && eventStartMs != null && kotlin.math.abs(p.startMs - eventStartMs) > 20 * 60_000L)
@@ -834,13 +838,8 @@ internal fun SportsChannelRow(
             Spacer(Modifier.width(8.dp))
             when {
                 playing -> SportsBadge("▶ PLAYING", accent, NuvioTheme.colors.OnSecondary)
-                m.sure -> SportsBadge("SHOWING IT", if (focused) SportsLook.Ink else accent, if (focused) Color.White else NuvioTheme.colors.OnSecondary)
-                else -> LiveText(
-                    "MAYBE",
-                    modifier = Modifier.border(1.dp, if (focused) Color(0xFF999999) else Color.White.copy(alpha = 0.35f), RoundedCornerShape(9.dp))
-                        .padding(horizontal = 7.dp, vertical = 1.dp),
-                    color = if (focused) Color(0xFF555555) else Color(0xFFC9CCD6), size = 9.sp, weight = FontWeight.Black
-                )
+                m.sure -> SportsBadge("CONFIRMED", if (focused) SportsLook.Ink else Color.White, if (focused) Color.White else Color.Black)
+                else -> SportsBadge("POSSIBLE", Color(0xFF4A3B12), Color(0xFFFFD978))
             }
             m.quality?.let { q ->
                 Spacer(Modifier.width(6.dp))

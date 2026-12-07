@@ -26,7 +26,9 @@ internal class SportsMatcher(private val db: EpgDatabase) {
         /** Your guide time shift (Live TV settings), in ms: the database keeps the guide's own times. */
         val shiftMs: Long,
         val settings: SportsSettings,
-        val now: Long
+        val now: Long,
+        /** Which channels usually show a league, for events ESPN gives no broadcaster for. */
+        val broadcastRules: Map<String, List<String>> = emptyMap()
     )
 
     class Result(val matches: Map<String, List<ChannelMatch>>, val summary: String)
@@ -106,8 +108,15 @@ internal class SportsMatcher(private val db: EpgDatabase) {
             }
         }
 
-        // ---- 3. The network ESPN lists, with a sports show on at the time.
-        val networkEvents = teamEvents.filter { it.broadcasts.isNotEmpty() && it.startMs > input.now - 5 * HOUR }
+        // ---- 3. The network ESPN lists, with a sports show on at the time (and, where ESPN gave
+        // no broadcaster, your league rules' guess -- a POSSIBLE at best, never a CONFIRMED).
+        val ruleGuess = HashSet<String>()
+        val networkEvents = teamEvents.filter { it.startMs > input.now - 5 * HOUR }.mapNotNull { ev ->
+            if (ev.broadcasts.isNotEmpty()) return@mapNotNull ev
+            val guess = input.broadcastRules[ev.leagueId] ?: return@mapNotNull null
+            ruleGuess += ev.id
+            ev.copy(broadcasts = guess)
+        }
         val candidates = HashMap<String, List<LiveChannel>>()
         networkEvents.flatMap { it.broadcasts }.map { networkKey(it) }.distinct().forEach { n ->
             val pats = NETWORKS[n] ?: listOf(n).filter { it.length >= 3 }
@@ -147,7 +156,11 @@ internal class SportsMatcher(private val db: EpgDatabase) {
                         .filter { it.second > 0 }
                         .sortedByDescending { qualityRank(input.quality[it.first.key] ?: nameQuality(it.first.name)) }
                         .take(if (national) 4 else 6)
-                        .forEach { (ch, score, p) -> add(ev.id, ch.key, score, "$b listed by ESPN", p); byNetwork++ }
+                        .forEach { (ch, score, p) ->
+                            val capped = if (ev.id in ruleGuess) minOf(score, 55) else score
+                            add(ev.id, ch.key, capped, if (ev.id in ruleGuess) "Usually on $b" else "$b listed by ESPN", p)
+                            byNetwork++
+                        }
                 }
             }
         }

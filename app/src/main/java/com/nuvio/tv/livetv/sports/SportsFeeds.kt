@@ -52,6 +52,10 @@ internal class SportsFeeds {
     fun scoreboardDefaultRaw(league: League): String =
         get("$ESPN${league.espnPath}/scoreboard?limit=1000${league.espnQuery}")
 
+    fun standingsRaw(league: League): String = get("https://site.api.espn.com/apis/v2/sports/${league.espnPath}/standings")
+
+    fun broadcastRulesRaw(url: String): String = get(url)
+
     fun teamsRaw(league: League): String = get("$ESPN${league.espnPath}/teams?limit=1000")
 
     /**
