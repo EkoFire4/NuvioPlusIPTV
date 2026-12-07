@@ -184,6 +184,13 @@ fun SportsSettingsContent(
                         onClick = { viewModel.repo.refreshNow(); LiveTvNotice.show("Updating Sports…") }
                     )
                     SettingsActionRow(
+                        title = "Channel Rules",
+                        subtitle = "Your own file of \"usually shown on\" channels, for when nothing else can find one",
+                        value = if (s.broadcastRulesUrl.isBlank()) "Built-in only" else "Your file",
+                        leadingIcon = Icons.Default.LiveTv,
+                        onClick = { dialog = "rules" }
+                    )
+                    SettingsActionRow(
                         title = "Forget My Channel Fixes",
                         subtitle = "Channels you picked (or took off) with Fix Channel, including the ones used for whole networks",
                         value = if (fixes == 0) "None" else fixes.toString(),
@@ -224,6 +231,14 @@ fun SportsSettingsContent(
             onDismiss = close
         )
         "leagues" -> LeaguesDialog(s, onToggle = { l -> update { cur -> toggleShown(l, cur) } }, onDismiss = close)
+        "rules" -> com.nuvio.tv.livetv.ui.TextInputDialog(
+            title = "Channel rules file (optional)",
+            initial = s.broadcastRulesUrl,
+            hint = "https://…/channel-rules.json",
+            confirmLabel = "Save",
+            onDismiss = close,
+            onConfirm = { v -> update { it.copy(broadcastRulesUrl = v.trim()) }; close() }
+        )
         "clear" -> {
             val first = remember { FocusRequester() }
             LiveDialog(onDismiss = close, width = 480.dp) {

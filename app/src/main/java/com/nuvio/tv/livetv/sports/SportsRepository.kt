@@ -59,6 +59,21 @@ class SportsRepository @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val feeds = SportsFeeds()
     private val matcher = SportsMatcher(guideDb)
+
+    /** The built-in guesses, with your own file's leagues (if any) overriding them. */
+    private val broadcastRules = MutableStateFlow(DEFAULT_BROADCAST_RULES)
+    private var broadcastRulesFor: String? = null
+
+    /** Fetches your JSON file once per setting (not on every match), and falls back quietly. */
+    private fun refreshBroadcastRulesIfNeeded(url: String) {
+        if (url == broadcastRulesFor) return
+        broadcastRulesFor = url
+        if (url.isBlank()) { broadcastRules.value = DEFAULT_BROADCAST_RULES; return }
+        scope.launch(Dispatchers.IO) {
+            val remote = runCatching { parseBroadcastRules(feeds.broadcastRulesRaw(url)) }.getOrNull()
+            if (remote != null) broadcastRules.value = mergeBroadcastRules(remote)
+        }
+    }
     private val dir = File(context.filesDir, "sports").apply { mkdirs() }
 
     /** Esencial Sport's events: the fixtures whose stream we serve ourselves. Empty until loaded. */
@@ -797,6 +812,7 @@ class SportsRepository @Inject constructor(
             val shift = live.epgOffsetMinutes * MINUTE
             val s = settings.value
             val f = follows.value
+            refreshBroadcastRulesIfNeeded(s.broadcastRulesUrl)
             // Sports ESPN doesn't cover, and names you follow, from the guide: yesterday to tomorrow.
             val guideLeagues = activeLeagues(s, f).filter { it.guideOnly }
             val keys = channels.associateBy { it.key }
@@ -815,7 +831,8 @@ class SportsRepository @Inject constructor(
                     quality = user.channelQuality,
                     shiftMs = shift,
                     settings = s,
-                    now = now
+                    now = now,
+                    broadcastRules = broadcastRules.value
                 )
             )
             _matches.value = SportsAddonChannels.decorate(

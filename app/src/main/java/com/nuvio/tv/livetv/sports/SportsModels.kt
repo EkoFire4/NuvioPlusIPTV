@@ -195,7 +195,9 @@ data class SportsSettings(
     /** "eventId|channelKey": channels you said aren't showing that game. */
     val blocked: Set<String> = emptySet(),
     /** A team ("family|team id", see [SportsCatalog.teamFamily]) -> the channel for all its games (a team's own sports network). */
-    val teamChannels: Map<String, String> = emptyMap()
+    val teamChannels: Map<String, String> = emptyMap(),
+    /** Your own JSON file of "usually shown on" channels, overriding the built-in guesses. Optional. */
+    val broadcastRulesUrl: String = ""
 ) {
     fun toJson(): String = JSONObject()
         .put("showInSidebar", showInSidebar)
@@ -214,6 +216,7 @@ data class SportsSettings(
         .put("eventChannels", JSONObject(eventChannels as Map<*, *>))
         .put("blocked", JSONArray(blocked.toList()))
         .put("teamChannels", JSONObject(teamChannels as Map<*, *>))
+        .put("broadcastRulesUrl", broadcastRulesUrl)
         .toString()
 
     companion object {
@@ -239,7 +242,8 @@ data class SportsSettings(
                     networkChannels = o.optJSONObject("networkChannels").stringMap(),
                     eventChannels = o.optJSONObject("eventChannels").stringMap(),
                     blocked = o.optJSONArray("blocked").strings().toSet(),
-                    teamChannels = o.optJSONObject("teamChannels").stringMap()
+                    teamChannels = o.optJSONObject("teamChannels").stringMap(),
+                    broadcastRulesUrl = o.optString("broadcastRulesUrl", "")
                 )
             }.getOrDefault(SportsSettings())
         }
