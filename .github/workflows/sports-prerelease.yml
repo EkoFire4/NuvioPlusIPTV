@@ -1,0 +1,29 @@
+name: Publish sports test pre-release
+
+# Runs once, when this branch is pushed. Re-publishes the already built test APK.
+on:
+  push:
+    branches: [claude/sports-prerelease]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch the built APK and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: Nuvio-IPTV-Test-20261207-2306.apk
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16114840628/zip" > "$APK"
+          echo "39bb889cf13a54428f0f6972c4f19c96175129479f3db511698699e56916ade7  $APK" | sha256sum -c -
+          gh release create sports-test-20261207 "$APK" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target 59bfd31d88f83c32c177ec25934fd36a3840a9ac \
+            --prerelease \
+            --title "Sports test build (7 Dec)" \
+            --notes "Test build with the giant match card and Confirmed/Possible channel labels. Installs beside the normal app as Nuvio + IPTV Test. Not yet tried on a TV."
