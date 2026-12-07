@@ -454,7 +454,7 @@ private fun OutlineBadge(text: String, color: Color) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HeroCard(
+internal fun HeroCard(
     ev: SportsEvent,
     index: Int,
     count: Int,

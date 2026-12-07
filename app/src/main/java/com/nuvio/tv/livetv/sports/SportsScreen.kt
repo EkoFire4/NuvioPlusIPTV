@@ -549,7 +549,20 @@ private fun SportsHub(
         val liveCount = dayEvents.count { it.state == GameState.LIVE && (it.hasTime || airingNow(it)) }
         DaySections(weekLong, live, upcoming, finished, liveCount)
     }
-    val columns = if (videoOn) 1 else 2
+    // The window only takes room once something is playing in it; until then the page (and the
+    // giant card) has the whole width.
+    val windowShown = videoOn && playingKey != null
+    val columns = if (windowShown) 1 else 2
+    // All Events lays out afresh when the window appears: put the highlight back on that game.
+    var watched by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(windowShown) {
+        val id = watched ?: return@LaunchedEffect
+        if (windowShown && !rowsPage) {
+            delay(160)
+            runCatching { requesterFor(id).requestFocus() }
+        }
+    }
+    val quickWatch: (SportsEvent) -> Unit = { ev -> watched = ev.id; onQuickWatch(ev) }
 
     val firstContent = remember { FocusRequester() }
     val firstChip = remember { FocusRequester() }
@@ -659,7 +672,7 @@ private fun SportsHub(
             onShowAll = { onChip(CHIP_ALL) },
             onPick = onPick,
             onOpen = onOpen,
-            onQuickWatch = onQuickWatch
+            onQuickWatch = quickWatch
         )
     }
 
@@ -677,7 +690,7 @@ private fun SportsHub(
                 now = now,
                 use24h = use24h,
                 playingKey = playingKey,
-                videoOn = videoOn,
+                videoOn = windowShown,
                 videoSlot = videoSlot,
                 header = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -711,7 +724,7 @@ private fun SportsHub(
     }
 
     Box(Modifier.fillMaxSize()) {
-    if (videoOn) {
+    if (windowShown) {
         // Stops above the hint line at the bottom, so no game sits behind it.
         Row(Modifier.fillMaxSize().padding(start = 56.dp, end = 28.dp, top = 20.dp, bottom = 26.dp)) {
             Column(Modifier.width(LIST_WIDTH).fillMaxHeight()) {
@@ -815,6 +828,31 @@ private fun GameList(
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
+            }
+        }
+        // Today, with the width to itself: the top game as a giant card.
+        val top = if (columns == 2 && day == 0 && !byDate) sections.live.firstOrNull() ?: sections.upcoming.firstOrNull { it.hasTime } else null
+        if (top != null) {
+            val heroFirst = firstMod()
+            item(key = "hero") {
+                HeroCard(
+                    ev = top,
+                    index = 0,
+                    count = 1,
+                    follows = follows,
+                    now = now,
+                    use24h = use24h,
+                    hideScores = settings.hideScores,
+                    channel = matches[top.id]?.firstOrNull()?.channel?.name ?: top.broadcasts.firstOrNull(),
+                    found = matches[top.id].orEmpty(),
+                    big = true,
+                    playing = playing(top),
+                    reminded = follows.reminders.any { it.eventId == top.id },
+                    modifier = Modifier.fillMaxWidth().height(224.dp).then(heroFirst),
+                    onStep = {},
+                    onClick = { onOpen(top) },
+                    onLongClick = { onQuickWatch(top) }
+                )
             }
         }
         if (sections.live.isNotEmpty()) {
