@@ -103,6 +103,7 @@ private val CLOCK_SIZES = listOf("small" to "Small", "medium" to "Medium", "larg
 private sealed interface LiveDialog {
     data object AddM3u : LiveDialog
     data object AddXtream : LiveDialog
+    data object AddFromPhone : LiveDialog
     data object AddEpg : LiveDialog
     data class PlaylistActions(val source: PlaylistSource) : LiveDialog
     data class EditPlaylist(val source: PlaylistSource) : LiveDialog
@@ -304,6 +305,12 @@ fun LiveTvSettingsContent(
                         subtitle = "Sign in with the server, username and password from your provider. Its TV guide comes with it.",
                         leadingIcon = Icons.Default.Add,
                         onClick = { dialog = LiveDialog.AddXtream }
+                    )
+                    SettingsActionRow(
+                        title = "Add From Your Phone",
+                        subtitle = "Scan a QR code and type your login on your phone instead of with the remote.",
+                        leadingIcon = Icons.Default.Add,
+                        onClick = { dialog = LiveDialog.AddFromPhone }
                     )
                     SubHeading("TV Guides (EPG)")
                     epgs.forEach { e ->
@@ -1346,6 +1353,15 @@ fun LiveTvSettingsContent(
             onDismiss = close,
             onSave = { v, _ -> if (v[1].isNotBlank()) viewModel.addPlaylist(v[0], v[1], v[2]); close() }
         )
+        LiveDialog.AddFromPhone -> PhoneSetupDialog(
+            onPlaylist = { p ->
+                if (p.isXtream) viewModel.addXtream(p.name, p.server, p.username, p.password)
+                else viewModel.addPlaylist(p.name, p.url, "")
+                com.nuvio.tv.livetv.record.LiveTvNotice.show("Playlist added from your phone")
+                close()
+            },
+            onCancel = close
+        )
         LiveDialog.AddXtream -> SourceFormDialog(
             title = "Add Xtream Codes login",
             fields = listOf(
@@ -1824,6 +1840,64 @@ private fun DriveSyncCard(
             }
             state.message?.let {
                 Text(text = it, style = MaterialTheme.typography.bodySmall, color = NuvioTheme.colors.TextSecondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneSetupDialog(onPlaylist: (com.nuvio.tv.livetv.ui.PhonePlaylist) -> Unit, onCancel: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val cancelFocus = remember { FocusRequester() }
+    val send by androidx.compose.runtime.rememberUpdatedState(onPlaylist)
+    var address by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val server = com.nuvio.tv.livetv.ui.PhoneSetupServer { playlist -> main.post { send(playlist) } }
+        val ip = com.nuvio.tv.core.server.DeviceIpAddress.get(context)
+        val started = ip != null && runCatching { server.start() }.isSuccess
+        if (started) address = "http://$ip:${server.listeningPort}${server.path}" else failed = true
+        onDispose {
+            main.removeCallbacksAndMessages(null)
+            server.stop()
+        }
+    }
+    LaunchedEffect(Unit) {
+        delay(80)
+        runCatching { cancelFocus.requestFocus() }
+    }
+    val url = address
+    val qrBitmap = remember(url) {
+        url?.let { runCatching { com.nuvio.tv.core.qr.QrCodeGenerator.generate(it, 420, margin = 1) }.getOrNull() }
+    }
+    NuvioDialog(onDismiss = onCancel, title = "Add From Your Phone", width = 560.dp) {
+        Text(
+            text = if (failed) "Couldn't start. Check this TV is connected to your home network."
+            else "With your phone on the same Wi-Fi as this TV (VPN off), scan the code and type your login.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = NuvioTheme.colors.TextSecondary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (qrBitmap != null) {
+            androidx.compose.foundation.Image(
+                bitmap = qrBitmap.asImageBitmap(),
+                contentDescription = "QR code",
+                modifier = Modifier.align(Alignment.CenterHorizontally).size(196.dp),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit
+            )
+            Text(
+                text = url.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = NuvioTheme.colors.TextPrimary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        SettingsDialogActionRow(horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.compose.foundation.layout.Box(Modifier.focusRequester(cancelFocus)) {
+                SettingsDialogActionButton(text = "Cancel", onClick = onCancel)
             }
         }
     }

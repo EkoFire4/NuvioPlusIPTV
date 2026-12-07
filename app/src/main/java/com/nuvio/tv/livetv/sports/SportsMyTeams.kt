@@ -101,6 +101,9 @@ private fun splitSubtitle(ev: SportsEvent): Pair<String?, String?> {
 
 // ------------------------------------------------------------------ the page
 
+/** The giant card: tall enough to fill most of the screen, with one row showing under it. */
+internal val HERO_HEIGHT = 300.dp
+
 /** Where a highlighted row sits in the list: its heading just below the top, so two rows show whole. */
 private val ROW_TOP_INSET = 33.dp
 
@@ -196,7 +199,7 @@ internal fun MyTeamsRows(
         header()
         Spacer(Modifier.height(10.dp))
         // Giant when it has the width to itself; the old size when the video window is beside it.
-        Row(Modifier.fillMaxWidth().height(if (videoOn) 168.dp else 224.dp)) {
+        Row(Modifier.fillMaxWidth().height(if (videoOn) 168.dp else HERO_HEIGHT)) {
             if (hero != null) {
                 HeroCard(
                     ev = hero,
@@ -537,29 +540,44 @@ internal fun HeroCard(
             Spacer(Modifier.weight(1f))
             if (sides.size == 2) {
                 val showScore = ev.hasScore && !hideScores
-                val logo = if (big) 84.dp else 50.dp
-                val nameSize = if (big) 26.sp else 19.sp
-                val nameLines = if (big) 2 else 1
-                val gap = if (big) 14.dp else 10.dp
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        TeamLogo(sides[0].team, logo)
-                        Spacer(Modifier.width(gap))
-                        LiveText(sides[0].team.name, Modifier.weight(1f), color = Color.White, size = nameSize, weight = FontWeight.Black, maxLines = nameLines)
-                    }
-                    Spacer(Modifier.width(gap))
+                val score: @Composable () -> Unit = {
                     Box(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = if (big) 20.dp else 12.dp, vertical = 4.dp),
+                        Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = if (big) 24.dp else 12.dp, vertical = if (big) 8.dp else 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (showScore) ScoreLabel("${sides[0].score} – ${sides[1].score}", false, if (big) 54.sp else 24.sp)
-                        else LiveText(if (sport.homeFirst) "VS" else "AT", color = Color.White, size = if (big) 28.sp else 14.sp, weight = FontWeight.Black)
+                        if (showScore) ScoreLabel("${sides[0].score} – ${sides[1].score}", false, if (big) 68.sp else 24.sp)
+                        else LiveText(if (sport.homeFirst) "VS" else "AT", color = Color.White, size = if (big) 36.sp else 14.sp, weight = FontWeight.Black)
                     }
-                    Spacer(Modifier.width(gap))
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        LiveText(sides[1].team.name, Modifier.weight(1f), color = Color.White, size = nameSize, weight = FontWeight.Black, maxLines = nameLines, align = TextAlign.End)
-                        Spacer(Modifier.width(gap))
-                        TeamLogo(sides[1].team, logo)
+                }
+                if (big) {
+                    // Each badge above its name, so the height is put to use.
+                    val team: @Composable (Side, Modifier) -> Unit = { side, m ->
+                        Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
+                            TeamLogo(side.team, 124.dp)
+                            Spacer(Modifier.height(10.dp))
+                            LiveText(side.team.name, Modifier.fillMaxWidth(), color = Color.White, size = 28.sp, weight = FontWeight.Black, maxLines = 2, align = TextAlign.Center)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        team(sides[0], Modifier.weight(1f))
+                        score()
+                        team(sides[1], Modifier.weight(1f))
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            TeamLogo(sides[0].team, 50.dp)
+                            Spacer(Modifier.width(10.dp))
+                            LiveText(sides[0].team.name, Modifier.weight(1f), color = Color.White, size = 19.sp, weight = FontWeight.Black, maxLines = 1)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        score()
+                        Spacer(Modifier.width(10.dp))
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            LiveText(sides[1].team.name, Modifier.weight(1f), color = Color.White, size = 19.sp, weight = FontWeight.Black, maxLines = 1, align = TextAlign.End)
+                            Spacer(Modifier.width(10.dp))
+                            TeamLogo(sides[1].team, 50.dp)
+                        }
                     }
                 }
             } else if (look != null) {

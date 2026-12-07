@@ -892,7 +892,7 @@ private fun GameList(
                     big = true,
                     playing = playing(top),
                     reminded = follows.reminders.any { it.eventId == top.id },
-                    modifier = Modifier.fillMaxWidth().height(224.dp).then(heroFirst),
+                    modifier = Modifier.fillMaxWidth().height(HERO_HEIGHT).then(heroFirst),
                     onStep = {},
                     onClick = { onOpen(top) },
                     onLongClick = { onQuickWatch(top) }
