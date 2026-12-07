@@ -2577,7 +2577,8 @@ class SportsRepository @Inject constructor(
                 quality = user.channelQuality, shiftMs = live.epgOffsetMinutes * MINUTE,
                 settings = rules, now = now, requestedGames = setOf(event.id), onlyGame = event.id,
                 exclusions = SportsGuideTitleExclusions(follows.value.excludedGuideTitles),
-                channelSort = SportsChannelSort.from(live)
+                channelSort = SportsChannelSort.from(live),
+                        reliability = { channel -> probeHistory.cache.reliabilityScore(com.nuvio.tv.livetv.sports.probe.SportsProbeCache.key(prefs.currentProfile, channel), now) }
             )).matches[event.id].orEmpty()
             // A profile or playlist switch must never publish channels from the old search.
             val latestLive = prefs.settings.first()
@@ -2640,7 +2641,8 @@ class SportsRepository @Inject constructor(
                         events = matchingEvents, channels = channels, quality = user.channelQuality,
                         shiftMs = shift, settings = s, now = now, readGuide = false,
                         networksUntil = now + 3 * HOUR, exclusions = exclusions,
-                        channelSort = SportsChannelSort.from(live)
+                        channelSort = SportsChannelSort.from(live),
+                        reliability = { channel -> probeHistory.cache.reliabilityScore(com.nuvio.tv.livetv.sports.probe.SportsProbeCache.key(prefs.currentProfile, channel), now) }
                     ))
                 }.onSuccess { quick ->
                     if (quick.matches.isNotEmpty()) {
@@ -2675,7 +2677,8 @@ class SportsRepository @Inject constructor(
                     now = now,
                     gentle = !pageOnly(), requestedGames = requested.keys,
                     exclusions = exclusions,
-                    channelSort = SportsChannelSort.from(live)
+                    channelSort = SportsChannelSort.from(live),
+                        reliability = { channel -> probeHistory.cache.reliabilityScore(com.nuvio.tv.livetv.sports.probe.SportsProbeCache.key(prefs.currentProfile, channel), now) }
                 ),
                 onUrgent = { early ->
                     matchingCheckpoint()
