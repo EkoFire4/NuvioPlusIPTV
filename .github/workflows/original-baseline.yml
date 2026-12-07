@@ -5,7 +5,7 @@ permissions:
   contents: read
 jobs:
   baseline:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +23,9 @@ jobs:
           cache: gradle
       - name: Native SDK preflight
         run: |
-          sdkmanager --install "platforms;android-36" "ndk;29.0.14206865" "cmake;3.22.1"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --install "platforms;android-36" "ndk;29.0.14206865" "cmake;3.22.1"
           java -version
           go version
           git rev-parse HEAD
