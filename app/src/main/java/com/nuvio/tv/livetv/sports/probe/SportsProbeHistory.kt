@@ -23,6 +23,18 @@ internal class SportsProbeCache {
     private val entries = object : LinkedHashMap<String, Entry>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>?) = size > MAX_ENTRIES
     }
+    private val reliability = object : LinkedHashMap<String, SportsReliability>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SportsReliability>?) = size > MAX_ENTRIES
+    }
+
+    @Synchronized
+    fun reliabilityScore(key: String, now: Long): Double =
+        reliability[key]?.score(now) ?: 0.5
+
+    private fun observeReliability(key: String, result: SportsProbeResult) {
+        reliability[key] = (reliability[key] ?: SportsReliability()).observe(result)
+    }
+
     private val _backupSwitches = MutableStateFlow(0L)
     val backupSwitches = _backupSwitches.asStateFlow()
 
@@ -43,6 +55,7 @@ internal class SportsProbeCache {
         val saved = if (result.playbackVerified) result.copy(playbackVerified = false, detail = null) else result
         // Playback state can emit repeatedly. Only new evidence starts a new retention window.
         if (!refreshAge && old != null && old.copy(checkedAtMs = saved.checkedAtMs) == saved) return old
+        observeReliability(key, result)
         entries[key] = Entry(saved, now)
         return saved
     }
@@ -52,6 +65,7 @@ internal class SportsProbeCache {
         val previous = find(key, now) ?: SportsProbeResult(SportsProbeStatus.UNAVAILABLE)
         val failed = previous.copy(status = SportsProbeStatus.UNAVAILABLE, checkedAtMs = now,
             detail = "Used backup", playbackVerified = false, failedOver = true)
+        observeReliability(key, failed)
         entries[key] = Entry(failed, now)
         _backupSwitches.value += 1
     }
