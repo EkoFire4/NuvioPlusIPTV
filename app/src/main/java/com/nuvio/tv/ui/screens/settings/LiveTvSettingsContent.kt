@@ -328,6 +328,12 @@ fun LiveTvSettingsContent(
                         leadingIcon = Icons.Default.Add,
                         onClick = { dialog = LiveDialog.AddEpg }
                     )
+                    SettingsToggleRow(
+                        "Automatic Country Guides",
+                        "Adds free listings for the countries named in your channels, from epgshare01 (a community service). Your own guides come first.",
+                        s.autoGuides,
+                        { viewModel.setAutoGuides(!s.autoGuides) }
+                    )
                     SubHeading("Updates")
                     SettingsActionRow(
                         title = "Update Everything Now",
