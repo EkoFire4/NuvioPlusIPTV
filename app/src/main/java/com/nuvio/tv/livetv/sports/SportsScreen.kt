@@ -738,6 +738,7 @@ private fun SportsHub(
         val page = remember(known, follows, minute, rowsSport) { SportsRows.build(known, follows, now, rowsSport) { isMine(it, follows) } }
         Box(Modifier.fillMaxSize()) {
             MyTeamsRows(
+                scoresAt = { viewModel.repo.scoresFetchedAt(it.leagueId) },
                 page = page,
                 sport = rowsSport,
                 follows = follows,

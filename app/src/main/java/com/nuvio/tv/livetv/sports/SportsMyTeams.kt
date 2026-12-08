@@ -137,7 +137,8 @@ internal fun MyTeamsRows(
     jumpToHero: Int = 0,
     onOpen: (SportsEvent) -> Unit,
     onQuickWatch: (SportsEvent) -> Unit,
-    onPick: () -> Unit
+    onPick: () -> Unit,
+    scoresAt: (SportsEvent) -> Long? = { null }
 ) {
     fun playing(ev: SportsEvent) = playingKey != null && matches[ev.id]?.any { it.channel.key == playingKey } == true
     fun channelOf(ev: SportsEvent) = matches[ev.id]?.firstOrNull()?.channel?.name ?: ev.broadcasts.firstOrNull()
@@ -205,6 +206,7 @@ internal fun MyTeamsRows(
             if (hero != null) {
                 HeroCard(
                     ev = hero,
+                    scoresAt = scoresAt(hero),
                     index = heroAt,
                     count = heroes.size,
                     follows = follows,
@@ -476,7 +478,9 @@ internal fun HeroCard(
     modifier: Modifier,
     onStep: (Int) -> Unit,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    /** When the score shown last arrived. */
+    scoresAt: Long? = null
 ) {
     var focused by remember { mutableStateOf(false) }
     val accent = NuvioTheme.colors.Secondary
@@ -613,7 +617,7 @@ internal fun HeroCard(
                     Spacer(Modifier.width(14.dp))
                 }
                 OneLine(
-                    listOfNotNull(league?.name, round, whenLabel(ev, now, use24h, hideScores), place, channel.takeIf { best == null }).joinToString("  ·  "),
+                    listOfNotNull(league?.name, round, whenLabel(ev, now, use24h, hideScores), scoresAt?.takeIf { ev.state == GameState.LIVE }?.let { "Updated " + formatClock(it, use24h) }, place, channel.takeIf { best == null }).joinToString("  ·  "),
                     Color.White, 12.sp, FontWeight.SemiBold, Modifier.weight(1f)
                 )
                 if (count > 1) {

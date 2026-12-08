@@ -284,12 +284,34 @@ class SportsRepository @Inject constructor(
 
     // ------------------------------------------------------------------ updates
 
-    private suspend fun updateLoop() {
-        var lastKick = -1
+    /**
+     * Live scores and everything slower run side by side: fetching weeks of fixtures a day at a
+     * time can take a long while, and must not hold up the next score check.
+     */
+    private suspend fun updateLoop() = kotlinx.coroutines.coroutineScope {
+        launch { scoreLoop() }
+        launch { extrasLoop() }
+    }
+
+    private fun updatesWanted() = foreground.value && (settings.value.showInSidebar || viewers.value > 0)
+
+    private suspend fun waitForKick() {
+        val wait = if (viewers.value > 0) 10_000L else 30_000L
+        val seen = kick.value
+        withTimeoutOrNull(wait) { kick.first { it != seen } }
+    }
+
+    private suspend fun scoreLoop() {
+        while (true) {
+            if (updatesWanted()) runCatching { updateOnce(System.currentTimeMillis()) }.onFailure { Log.w(TAG, "Sports update failed", it) }
+            waitForKick()
+        }
+    }
+
+    private suspend fun extrasLoop() {
         var lastFixtures = 0L
         while (true) {
-            val active = foreground.value && (settings.value.showInSidebar || viewers.value > 0)
-            if (active) runCatching { updateOnce(System.currentTimeMillis()) }.onFailure { Log.w(TAG, "Sports update failed", it) }
+            val active = updatesWanted()
             if (active) {
                 val force = forceExtras.also { forceExtras = false }
                 runCatching { updateWeek(System.currentTimeMillis(), force) }.onFailure { Log.w(TAG, "Sports week update failed", it) }
@@ -303,11 +325,12 @@ class SportsRepository @Inject constructor(
                 lastFixtures = System.currentTimeMillis()
                 runCatching { updateFixtures() }
             }
-            val wait = if (viewers.value > 0) 10_000L else 30_000L
-            lastKick = kick.value
-            withTimeoutOrNull(wait) { kick.first { it != lastKick } }
+            waitForKick()
         }
     }
+
+    /** When this league's scores last arrived from the scores service (null: never). */
+    fun scoresFetchedAt(leagueId: String): Long? = leagueData.value[leagueId]?.fetchedAt
 
     /**
      * Loads the addon's event feed beside the other sources. An empty answer keeps what we already
