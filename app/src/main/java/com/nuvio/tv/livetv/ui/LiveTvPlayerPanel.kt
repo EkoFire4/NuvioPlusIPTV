@@ -149,22 +149,22 @@ internal fun LiveTvPlayerPanel(
     val withRecent = false
     val colors = NuvioTheme.colors
     val accent = colors.Secondary
-    val posterW = 80.dp
-    val posterH = 120.dp
+    val posterW = 48.dp
+    val posterH = 72.dp
     Column(
         modifier = modifier
             .fillMaxWidth()
             // Fades in above the text (in the top padding), then stays dark behind it.
-            .panelScrim(colors.Background, background, fade = 28.dp)
-            .padding(start = 48.dp, end = 48.dp, top = 34.dp, bottom = 14.dp)
+            .panelScrim(colors.Background, background, fade = 14.dp)
+            .padding(start = 48.dp, end = 48.dp, top = 18.dp, bottom = 8.dp)
     ) {
     Row(verticalAlignment = Alignment.Bottom) {
         // Poster (or the channel logo when posters are off or there isn't one).
         val posterShape = RoundedCornerShape(liveCorner())
         Box(
             modifier = Modifier
-                .width(if (showPosters) posterW else 72.dp)
-                .height(if (showPosters) posterH else 72.dp)
+                .width(if (showPosters) posterW else 56.dp)
+                .height(if (showPosters) posterH else 56.dp)
                 .clip(posterShape)
                 .background(colors.BackgroundCard.copy(alpha = 0.85f))
                 .border(1.dp, Color.White.copy(alpha = 0.12f), posterShape),
@@ -178,10 +178,10 @@ internal fun LiveTvPlayerPanel(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                ChannelLogo(channel.logo, if (showPosters) 56.dp else 48.dp)
+                ChannelLogo(channel.logo, if (showPosters) 32.dp else 40.dp)
             }
         }
-        Spacer(Modifier.width(24.dp))
+        Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             if (browsing) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -236,17 +236,12 @@ internal fun LiveTvPlayerPanel(
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    LiveText(title, size = 24.sp, weight = FontWeight.ExtraBold, maxLines = 1, marquee = true, color = colors.TextPrimary, shadow = true)
+                    LiveText(title, size = 20.sp, weight = FontWeight.ExtraBold, maxLines = 1, marquee = true, color = colors.TextPrimary, shadow = true)
                     // Channel surfing: the lines are always there (empty until the details arrive),
                     // so nothing moves when the description fills in.
                     if (meta.isNotBlank() || browsing) {
                         Spacer(Modifier.height(2.dp))
                         LiveText(meta.ifBlank { " " }, size = 14.sp, color = colors.TextSecondary, maxLines = 1, shadow = true)
-                    }
-                    val desc = description?.takeIf { it.isNotBlank() }
-                    if (desc != null || browsing) {
-                        Spacer(Modifier.height(4.dp))
-                        LiveText(desc ?: " ", size = 14.sp, color = colors.TextSecondary, maxLines = if (full && !withRecent) 4 else 1, shadow = true)
                     }
                 }
                 // What's on next, on the right.
@@ -260,7 +255,7 @@ internal fun LiveTvPlayerPanel(
                 }
             }
             timeline?.let { t ->
-                Spacer(Modifier.height(if (full) 10.dp else 10.dp))
+                Spacer(Modifier.height(6.dp))
                 PanelTimelineBar(t, grabbed = focused == PanelControl.TIMELINE, compact = !full)
             }
             if (full) {
@@ -321,7 +316,7 @@ private fun RecentRow(recent: List<PanelRecent>, focus: Int?, title: String, sho
     androidx.compose.foundation.lazy.LazyRow(
         state = state,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 2.dp),
         userScrollEnabled = false
     ) {
         item(key = "guide") {
@@ -352,7 +347,7 @@ private fun RecentRow(recent: List<PanelRecent>, focus: Int?, title: String, sho
     }
 }
 
-private val TILE_H = 44.dp
+private val TILE_H = 34.dp
 
 @Composable
 private fun RecentTile(
@@ -584,8 +579,8 @@ private fun FullInfoPanel(
         modifier = modifier
             .fillMaxWidth()
             // Fades in above the text (in the top padding), then stays dark behind it.
-            .panelScrim(colors.Background, background, fade = 22.dp)
-            .padding(start = 40.dp, end = 40.dp, top = 24.dp, bottom = 10.dp)
+            .panelScrim(colors.Background, background, fade = 14.dp)
+            .padding(start = 40.dp, end = 40.dp, top = 16.dp, bottom = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
             val posterShape = RoundedCornerShape(liveCorner())
@@ -665,7 +660,7 @@ private fun FullInfoPanel(
                 // Title · category, and what's next on the right.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LiveText(
-                        title, size = 20.sp, weight = FontWeight.ExtraBold, maxLines = 1, marquee = true,
+                        title, size = 18.sp, weight = FontWeight.ExtraBold, maxLines = 1, marquee = true,
                         color = colors.TextPrimary, modifier = Modifier.weight(1f, fill = false),
                         shadow = true
                     )
@@ -684,18 +679,7 @@ private fun FullInfoPanel(
                         }
                     }
                 }
-                // The description: only without the channel row (the row takes its place).
-                if (!withRow) {
-                    Spacer(Modifier.height(6.dp))
-                    LiveText(
-                        description?.takeIf { it.isNotBlank() } ?: " ",
-                        // Capped at 2 lines to keep the panel compact.
-                        size = 12.sp, color = colors.TextSecondary, maxLines = 2,
-                        modifier = Modifier.heightIn(min = 32.dp),
-                        shadow = true
-                    )
-                }
-                Spacer(Modifier.height(if (withRow) 8.dp else 10.dp))
+                Spacer(Modifier.height(4.dp))
                 // Play / pause (and skip) first, then the time bar, then the quick options.
                 val buttons = controls.filter { it != PanelControl.TIMELINE }
                 val transport = buttons.filter { it == PanelControl.BACK || it == PanelControl.PLAY || it == PanelControl.FORWARD }
@@ -718,7 +702,7 @@ private fun FullInfoPanel(
             }
         }
         if (withRow) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(2.dp))
             RecentRow(recent.orEmpty(), recentFocus, recentTitle, recentClear)
         }
     }
