@@ -1939,7 +1939,12 @@ fun LiveTvGuideScreen(
                 onFindInNuvio = { com.nuvio.tv.livetv.sports.SportsLaunch.clearReturn(); fullscreenComing = false; fullscreen = false; exitFullscreenTick++; onFindInNuvio() },
                 onBackToGroups = { com.nuvio.tv.livetv.sports.SportsLaunch.clearReturn(); fullscreenComing = false; fullscreen = false; savedSpot = null; exitFullscreenTick++; focusGroups() },
                 embedded = true,
-                viewModel = viewModel
+                viewModel = viewModel,
+                onOpenMultiview = {
+                    com.nuvio.tv.livetv.sports.SportsLaunch.clearReturn()
+                    fullscreenComing = false; fullscreen = false; exitFullscreenTick++
+                    onOpenMultiview()
+                }
             )
         }
         if (leavingForSports || openingFullscreen) {

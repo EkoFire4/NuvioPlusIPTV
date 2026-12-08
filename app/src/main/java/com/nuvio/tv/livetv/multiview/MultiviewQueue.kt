@@ -30,7 +30,7 @@ object MultiviewQueue {
         LiveTvNotice.show(when {
             count < 0 -> "Multiview already has $MAX channels. Open Multiview to change them."
             before -> "Already in Multiview ($count of $MAX)."
-            else -> "Added to Multiview ($count of $MAX). Open Multiview from the guide's top row."
+            else -> "Added to Multiview ($count of $MAX). Hold OK and choose Open Multiview."
         })
     }
 }
