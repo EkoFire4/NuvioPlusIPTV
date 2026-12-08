@@ -149,14 +149,14 @@ internal fun LiveTvPlayerPanel(
     val withRecent = false
     val colors = NuvioTheme.colors
     val accent = colors.Secondary
-    val posterW = if (withRecent) 88.dp else if (full) 116.dp else 110.dp
-    val posterH = if (withRecent) 132.dp else if (full) 174.dp else 165.dp
+    val posterW = 80.dp
+    val posterH = 120.dp
     Column(
         modifier = modifier
             .fillMaxWidth()
             // Fades in above the text (in the top padding), then stays dark behind it.
-            .panelScrim(colors.Background, background, fade = 56.dp)
-            .padding(start = 48.dp, end = 48.dp, top = if (withRecent) 48.dp else 64.dp, bottom = if (withRecent) 14.dp else if (full) 18.dp else 24.dp)
+            .panelScrim(colors.Background, background, fade = 28.dp)
+            .padding(start = 48.dp, end = 48.dp, top = 34.dp, bottom = 14.dp)
     ) {
     Row(verticalAlignment = Alignment.Bottom) {
         // Poster (or the channel logo when posters are off or there isn't one).
@@ -236,7 +236,7 @@ internal fun LiveTvPlayerPanel(
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    LiveText(title, size = if (withRecent) 26.sp else 30.sp, weight = FontWeight.ExtraBold, maxLines = 1, marquee = true, color = colors.TextPrimary, shadow = true)
+                    LiveText(title, size = 24.sp, weight = FontWeight.ExtraBold, maxLines = 1, marquee = true, color = colors.TextPrimary, shadow = true)
                     // Channel surfing: the lines are always there (empty until the details arrive),
                     // so nothing moves when the description fills in.
                     if (meta.isNotBlank() || browsing) {
@@ -584,8 +584,8 @@ private fun FullInfoPanel(
         modifier = modifier
             .fillMaxWidth()
             // Fades in above the text (in the top padding), then stays dark behind it.
-            .panelScrim(colors.Background, background, fade = 38.dp)
-            .padding(start = 40.dp, end = 40.dp, top = 42.dp, bottom = 10.dp)
+            .panelScrim(colors.Background, background, fade = 22.dp)
+            .padding(start = 40.dp, end = 40.dp, top = 24.dp, bottom = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.Top) {
             val posterShape = RoundedCornerShape(liveCorner())
@@ -665,7 +665,7 @@ private fun FullInfoPanel(
                 // Title · category, and what's next on the right.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     LiveText(
-                        title, size = 22.sp, weight = FontWeight.ExtraBold, maxLines = 1, marquee = true,
+                        title, size = 20.sp, weight = FontWeight.ExtraBold, maxLines = 1, marquee = true,
                         color = colors.TextPrimary, modifier = Modifier.weight(1f, fill = false),
                         shadow = true
                     )
@@ -689,9 +689,9 @@ private fun FullInfoPanel(
                     Spacer(Modifier.height(6.dp))
                     LiveText(
                         description?.takeIf { it.isNotBlank() } ?: " ",
-                        // Grows to fit (the panel and poster get taller), up to 5 lines.
-                        size = 12.sp, color = colors.TextSecondary, maxLines = 5,
-                        modifier = Modifier.heightIn(min = 48.dp),
+                        // Capped at 2 lines to keep the panel compact.
+                        size = 12.sp, color = colors.TextSecondary, maxLines = 2,
+                        modifier = Modifier.heightIn(min = 32.dp),
                         shadow = true
                     )
                 }
