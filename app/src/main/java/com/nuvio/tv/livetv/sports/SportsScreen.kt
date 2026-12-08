@@ -609,7 +609,7 @@ private fun SportsHub(
     }
     val header: @Composable (Modifier) -> Unit = { hm ->
         Row(hm, verticalAlignment = Alignment.CenterVertically) {
-            LiveText("Sports", size = 26.sp, weight = FontWeight.Black)
+            SportsCentreBrand()
             Spacer(Modifier.width(14.dp))
             val lv = leagueView?.let { SportsCatalog.league(it) }
             if (lv != null) {
@@ -650,7 +650,7 @@ private fun SportsHub(
             item(key = CHIP_MINE) { FilterIcon("★", "My Sports", effectiveChip == CHIP_MINE, Modifier.focusRequester(firstChip).then(upTo), iconColor = SportsLook.MineGold, withLabel = true) { pickChip(CHIP_MINE) } }
             item(key = CHIP_LIVE) {
                 FilterIcon(
-                    "●", if (sections.liveCount > 0) "Live now · ${sections.liveCount}" else "Live now",
+                    "●", if (sections.liveCount > 0) "Live Now · ${sections.liveCount}" else "Live Now",
                     effectiveChip == CHIP_LIVE, upTo, iconColor = SportsLook.Live, withLabel = true
                 ) { pickChip(CHIP_LIVE) }
             }
@@ -699,7 +699,7 @@ private fun SportsHub(
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 36.dp, top = 20.dp, bottom = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LiveText("Sports", size = 26.sp, weight = FontWeight.Black)
+                    SportsCentreBrand()
                     Spacer(Modifier.width(14.dp))
                     filters(Modifier.weight(1f))
                 }
@@ -743,7 +743,7 @@ private fun SportsHub(
                 videoSlot = videoSlot,
                 header = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        LiveText("Sports", size = 26.sp, weight = FontWeight.Black)
+                        SportsCentreBrand()
                         Spacer(Modifier.width(14.dp))
                         filters(Modifier.weight(1f))
                         FilterIcon("✎", "Follow Teams & Leagues", selected = false, withLabel = true) { onPick() }

@@ -656,6 +656,19 @@ internal fun FilterIcon(icon: String, label: String, selected: Boolean, modifier
     }
 }
 
+/** The page's name beside the tabs, on a band of the tabs' own colours. */
+@Composable
+internal fun SportsCentreBrand() {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Brush.horizontalGradient(listOf(SportsLook.MineGold, SportsLook.CompsTeal, SportsLook.NetsBlue, SportsLook.TablesViolet)))
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+    ) {
+        LiveText("SPORTS CENTRE", color = SportsLook.Ink, size = 18.sp, weight = FontWeight.Black)
+    }
+}
+
 /** A section's heading: "● LIVE NOW", "COMING UP", with the count on the right. */
 @Composable
 internal fun SectionHeader(title: String, live: Boolean = false, count: Int? = null, modifier: Modifier = Modifier, color: Color? = null) {
