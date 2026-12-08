@@ -791,4 +791,22 @@ private fun Modifier.panelScrim(base: Color, level: String, fade: androidx.compo
             topLeft = androidx.compose.ui.geometry.Offset(0f, f),
             size = androidx.compose.ui.geometry.Size(size.width, size.height - f)
         )
+        // A rounded border round the panel, in the Sports Centre colours.
+        val side = 20.dp.toPx()
+        val head = (f - 6.dp.toPx()).coerceAtLeast(0f)
+        val foot = 4.dp.toPx()
+        drawRoundRect(
+            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                listOf(
+                    com.nuvio.tv.livetv.sports.SportsLook.MineGold,
+                    com.nuvio.tv.livetv.sports.SportsLook.CompsTeal,
+                    com.nuvio.tv.livetv.sports.SportsLook.NetsBlue,
+                    com.nuvio.tv.livetv.sports.SportsLook.TablesViolet
+                )
+            ),
+            topLeft = androidx.compose.ui.geometry.Offset(side, head),
+            size = androidx.compose.ui.geometry.Size(size.width - side * 2, size.height - head - foot),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+        )
     }
