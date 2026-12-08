@@ -15,14 +15,18 @@
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
 
-        <!-- Live TV fork: the original Nuvio icon is the default. The "+ IPTV" versions (one per
-             icon color) stay available: Settings > Appearance > App icon > "+ IPTV on the icon". -->
+        <!-- Live TV fork: "Nuvio + IPTV" icons (one per icon color). The original Nuvio
+             icons stay available: Settings > Appearance > App icon > "+ IPTV on the icon". -->
+        <activity
+            android:name="com.nuvio.tv.launcher.AppIconDefault"
+            android:enabled="false"
+            tools:replace="android:enabled" />
 
         <activity
             android:name="com.nuvio.tv.livetv.branding.IptvIconDefault"
             android:banner="@mipmap/iptv_banner"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|locale"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/iptv_ic_launcher"
             android:label="@string/app_name"
