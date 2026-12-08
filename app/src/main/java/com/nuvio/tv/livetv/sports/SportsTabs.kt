@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -277,10 +279,18 @@ private fun TableHeading(table: LeagueTable) {
     }
 }
 
+/** ESPN's zone color ("027b30", no '#') as a Compose [Color], or null if there isn't one or it won't parse. */
+private fun zoneColor(hex: String?): Color? {
+    val h = hex?.trim()?.removePrefix("#") ?: return null
+    if (h.length != 6 || !h.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) return null
+    return runCatching { Color(0xFF000000 or h.toLong(16)) }.getOrNull()
+}
+
 /** Highlightable, so the remote can scroll the table. */
 @Composable
 private fun TableRowLine(line: TableLine) {
     var focused by remember { mutableStateOf(false) }
+    val zone = remember(line.zoneColor) { zoneColor(line.zoneColor) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -291,7 +301,15 @@ private fun TableRowLine(line: TableLine) {
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LiveText("${line.position}", color = SportsLook.Dim, size = 13.sp, modifier = Modifier.width(34.dp))
+        // The promotion/Europe/relegation stripe real tables show — ESPN's own color for this
+        // row's zone (blank gap for an unzoned row, so columns still line up).
+        Box(
+            Modifier
+                .width(4.dp).height(18.dp).clip(RoundedCornerShape(2.dp))
+                .background(zone ?: Color.Transparent)
+        )
+        Spacer(Modifier.width(8.dp))
+        LiveText("${line.position}", color = SportsLook.Dim, size = 13.sp, modifier = Modifier.width(26.dp))
         LiveText(line.team, color = Color.White, size = 13.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f))
         line.values.forEach { LiveText(it, color = Color.White, size = 13.sp, modifier = Modifier.width(52.dp), align = TextAlign.End) }
     }

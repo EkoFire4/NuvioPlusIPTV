@@ -7,7 +7,8 @@ import org.json.JSONObject
  * The data behind the Tables and League Networks tabs. Plain functions, so they can be tested.
  */
 
-internal data class TableLine(val position: Int, val team: String, val values: List<String>)
+/** [zoneColor]: ESPN's own color for this row's qualification zone (promotion, Europe, relegation…), when it gives one. */
+internal data class TableLine(val position: Int, val team: String, val values: List<String>, val zoneColor: String? = null, val zoneNote: String? = null)
 
 internal data class LeagueTable(val name: String, val columns: List<String>, val lines: List<TableLine>)
 
@@ -32,14 +33,21 @@ internal fun parseTables(raw: String): List<LeagueTable> {
                     val s = list!!.optJSONObject(j) ?: continue
                     stats[s.optString("name")] = s.optString("displayValue")
                 }
-                team to stats
+                // Promotion/Europe/relegation colour, straight from ESPN rather than guessed
+                // thresholds (slot counts differ by league, season and group size).
+                val note = entry.optJSONArray("note")?.optJSONObject(0)
+                val zoneColor = note?.optString("color")?.takeIf { it.isNotBlank() }
+                val zoneNote = note?.optString("description")?.takeIf { it.isNotBlank() }
+                Triple(team, stats, zoneColor to zoneNote)
             }
             val columns = TABLE_COLUMNS.filter { (key, _) -> rows.any { !it.second[key].isNullOrBlank() } }
             val ranked = rows.sortedBy { it.second["rank"]?.toIntOrNull()?.takeIf { r -> r > 0 } ?: Int.MAX_VALUE }
             out += LeagueTable(
                 name = node.optString("name"),
                 columns = columns.map { it.second },
-                lines = ranked.mapIndexed { i, (team, stats) -> TableLine(i + 1, team, columns.map { stats[it.first].orEmpty() }) }
+                lines = ranked.mapIndexed { i, (team, stats, zone) ->
+                    TableLine(i + 1, team, columns.map { stats[it.first].orEmpty() }, zone.first, zone.second)
+                }
             )
         }
         val children = node.optJSONArray("children")
