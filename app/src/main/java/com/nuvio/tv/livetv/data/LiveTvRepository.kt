@@ -1549,7 +1549,9 @@ class LiveTvRepository @Inject constructor(
         val url: String,
         val userAgent: String,
         /** A playlist's own (built-in) guide: that playlist. */
-        val playlistId: String? = null
+        val playlistId: String? = null,
+        /** A country guide picked by [AutoGuides]: only fills gaps the others leave. */
+        val auto: Boolean = false
     )
 
     /** Named EPG sources first (they win on conflicts), then EPG URLs embedded in playlists. */
@@ -1579,7 +1581,50 @@ class LiveTvRepository @Inject constructor(
                 }
             }
         }
+        if (prefs.currentSettings().autoGuides) {
+            autoGuideCountries().forEach { country ->
+                val url = AutoGuides.url(country) ?: return@forEach
+                if (targets.none { it.url == url }) {
+                    targets += EpgTarget(
+                        "country_${AutoGuides.fileName(country)}", null,
+                        "Auto guide ${country.uppercase()}", url, "", auto = true
+                    )
+                }
+            }
+        }
         return targets
+    }
+
+    private var autoCountriesFor: Pair<Int, Int>? = null
+    private var autoCountries: List<String> = emptyList()
+
+    /** The countries named by the channels shown in some profile (worked out once per list). */
+    private suspend fun autoGuideCountries(): List<String> {
+        val channels = _channels.value
+        if (channels.isEmpty()) return emptyList()
+        val hidden = prefs.currentHiddenEverywhere()
+        val key = System.identityHashCode(channels) to hidden.hashCode()
+        if (key != autoCountriesFor) {
+            val counts = HashMap<String, Int>()
+            val groups = HashMap<String, String?>()
+            channels.forEach { c ->
+                if (hidden.hides(c.key, c.groupId)) return@forEach
+                val country = ChannelNameCleaner.clean(c.name).country
+                    ?: groups.getOrPut(c.group) { ChannelNameCleaner.clean(c.group).country }
+                if (country != null) counts[country] = (counts[country] ?: 0) + 1
+            }
+            autoCountries = AutoGuides.countries(counts)
+            autoCountriesFor = key
+        }
+        return autoCountries
+    }
+
+    /** Settings > Live TV > Automatic Country Guides. */
+    fun setAutoGuides(on: Boolean) {
+        scope.launch {
+            prefs.updateSettings { it.copy(autoGuides = on) }
+            refreshInternal(forcePlaylists = false, forceEpg = true)
+        }
     }
 
     private val embeddedEpgUrls = HashMap<String, List<String>>()
@@ -1809,7 +1854,9 @@ class LiveTvRepository @Inject constructor(
                 count += list.size
                 val real = !isPlaceholderListing(list)
                 // Higher is better; then more days ahead, then the guide's position.
-                val score = guideRank(real, idMatch, list, order)
+                if (target.auto && !real) return
+                val score = if (target.auto) (if (idMatch) AUTO_ID_RANK else AUTO_NAME_RANK) - order
+                else guideRank(real, idMatch, list, order)
                 chans.forEach { c ->
                     val cur = best[c.key]
                     if (cur == null || score > cur.score) best[c.key] = Candidate(score, target.fileId, xmlId, list)
@@ -1822,7 +1869,7 @@ class LiveTvRepository @Inject constructor(
             looseHits.forEach looseLoop@{ (xmlId, chans) ->
                 val list = cleanListings(parsed.programs[xmlId].orEmpty())
                 if (list.isEmpty() || isPlaceholderListing(list)) return@looseLoop
-                val score = TIDIED_NAME_RANK - order
+                val score = (if (target.auto) AUTO_TIDIED_RANK else TIDIED_NAME_RANK) - order
                 chans.forEach { c ->
                     val cur = best[c.key]
                     if (cur == null || score > cur.score) best[c.key] = Candidate(score, target.fileId, xmlId, list)
@@ -2064,7 +2111,13 @@ class LiveTvRepository @Inject constructor(
                 if (listings.isEmpty()) return@forEach
                 val real = !isPlaceholderListing(listings)
                 if (c.tidied && !real) return@forEach
-                val score = if (c.tidied) TIDIED_NAME_RANK - c.order else guideRank(real, c.idMatch, listings, c.order)
+                val auto = targets.getOrNull(c.order)?.auto == true
+                if (auto && !real) return@forEach
+                val score = when {
+                    auto -> (if (c.idMatch) AUTO_ID_RANK else if (c.tidied) AUTO_TIDIED_RANK else AUTO_NAME_RANK) - c.order
+                    c.tidied -> TIDIED_NAME_RANK - c.order
+                    else -> guideRank(real, c.idMatch, listings, c.order)
+                }
                 if (score > bestScore) { bestScore = score; best = c to listings }
             }
             best?.let { (c, listings) ->
@@ -2585,6 +2638,11 @@ class LiveTvRepository @Inject constructor(
 
         /** Below any exact match with real listings (4,000,000+), above any placeholder one. */
         private const val TIDIED_NAME_RANK = 3_500_000L
+
+        /** Automatic country guides: below any real match from your own guides. */
+        private const val AUTO_ID_RANK = 3_400_000L
+        private const val AUTO_NAME_RANK = 3_300_000L
+        private const val AUTO_TIDIED_RANK = 3_200_000L
 
         internal fun normalize(name: String): String {
             var n = name.lowercase().trim()
