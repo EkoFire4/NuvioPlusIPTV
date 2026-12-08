@@ -3,9 +3,9 @@ package com.nuvio.tv.livetv.sports
 import org.json.JSONObject
 
 /*
- * Which channels usually show a competition, for when the ESPN feed gives no broadcaster for a
- * game (common outside the US). A guess, not a guide listing, so it only ever fills a gap the
- * guide and channel-name matching left empty, and it's always a POSSIBLE, never a CONFIRMED.
+ * Which channels usually show a competition. Used alongside any broadcaster the ESPN feed names
+ * (often the American one). A guess, not a guide listing, so it ranks below guide and
+ * channel-name matches and is always a POSSIBLE, never a CONFIRMED.
  *
  * Built-in defaults cover the common UK cases. You can replace or add to them without a new
  * build: put a JSON file somewhere (your own GitHub works well) shaped like

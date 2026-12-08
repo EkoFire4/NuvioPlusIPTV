@@ -27,7 +27,7 @@ internal class SportsMatcher(private val db: EpgDatabase) {
         val shiftMs: Long,
         val settings: SportsSettings,
         val now: Long,
-        /** Which channels usually show a league, for events ESPN gives no broadcaster for. */
+        /** Which channels usually show a league, offered alongside any broadcaster ESPN names. */
         val broadcastRules: Map<String, List<String>> = emptyMap()
     )
 
@@ -108,14 +108,16 @@ internal class SportsMatcher(private val db: EpgDatabase) {
             }
         }
 
-        // ---- 3. The network ESPN lists, with a sports show on at the time (and, where ESPN gave
-        // no broadcaster, your league rules' guess -- a POSSIBLE at best, never a CONFIRMED).
+        // ---- 3. The network ESPN lists, with a sports show on at the time, plus your league
+        // rules' channels -- a POSSIBLE at best, never a CONFIRMED. The rules apply even when
+        // ESPN names a broadcaster: that is usually the American one.
         val ruleGuess = HashSet<String>()
         val networkEvents = teamEvents.filter { it.startMs > input.now - 5 * HOUR }.mapNotNull { ev ->
-            if (ev.broadcasts.isNotEmpty()) return@mapNotNull ev
-            val guess = input.broadcastRules[ev.leagueId] ?: return@mapNotNull null
-            ruleGuess += ev.id
-            ev.copy(broadcasts = guess)
+            val listed = ev.broadcasts.map { networkKey(it) }.toSet()
+            val guess = input.broadcastRules[ev.leagueId].orEmpty().filter { networkKey(it) !in listed }
+            guess.forEach { ruleGuess += ev.id + "|" + networkKey(it) }
+            val all = ev.broadcasts + guess
+            if (all.isEmpty()) null else ev.copy(broadcasts = all)
         }
         val candidates = HashMap<String, List<LiveChannel>>()
         networkEvents.flatMap { it.broadcasts }.map { networkKey(it) }.distinct().forEach { n ->
@@ -143,8 +145,11 @@ internal class SportsMatcher(private val db: EpgDatabase) {
                         .map { ch ->
                             val p = onNow[ch.key]
                             val showText = p?.let { norm(it.title + " " + (it.episode ?: "")) }
+                            // No guide for this channel, or only a filler line: go by its name.
+                            val blank = p == null || norm(p.title).trim() in BLANK_LISTINGS ||
+                                nameNorm(p.title).trim() == nameNorm(ch.name).trim()
                             val score = when {
-                                p == null -> if (keys.size < 400 && national) 45 else 0
+                                blank -> if (n in SPORTS_BRANDS || (keys.size < 400 && national)) 45 else 0
                                 // The guide says it's a different game: not this one.
                                 terms[ev.id]?.otherGame(showText!!) == true -> 0
                                 sporty.any { hasWord(norm(p.title), it) } && SportsCatalog.NOT_LIVE_WORDS.none { hasWord(norm(p.title), it) } ->
@@ -157,8 +162,9 @@ internal class SportsMatcher(private val db: EpgDatabase) {
                         .sortedByDescending { qualityRank(input.quality[it.first.key] ?: nameQuality(it.first.name)) }
                         .take(if (national) 4 else 6)
                         .forEach { (ch, score, p) ->
-                            val capped = if (ev.id in ruleGuess) minOf(score, 55) else score
-                            add(ev.id, ch.key, capped, if (ev.id in ruleGuess) "Usually on $b" else "$b listed by ESPN", p)
+                            val guessed = ev.id + "|" + n in ruleGuess
+                            val capped = if (guessed) minOf(score, 55) else score
+                            add(ev.id, ch.key, capped, if (guessed) "Usually on $b" else "$b listed by ESPN", p)
                             byNetwork++
                         }
                 }
@@ -429,6 +435,12 @@ internal class SportsMatcher(private val db: EpgDatabase) {
         /** A network as we key it ("ESPN+" -> "espn plus", "USA Net" -> "usa net"). */
         fun networkKey(name: String): String = norm(name.replace("+", " plus ")).trim()
 
+        /** Sports channels worth offering by name alone when your guide has nothing for them. */
+        private val SPORTS_BRANDS = setOf("sky sports", "tnt sports", "premier sports", "laliga tv")
+
+        /** Listing titles that say nothing about what is on. */
+        private val BLANK_LISTINGS = setOf("no information", "no info", "programming", "no data", "no epg", "to be announced")
+
         /** Networks that show the same thing everywhere (no local stations). */
         private val NATIONAL = setOf(
             "espn", "espn2", "espnu", "espnews", "espn plus", "espn deportes", "fs1", "fs2", "nfl net", "nfl network", "nfln",
@@ -461,6 +473,7 @@ internal class SportsMatcher(private val db: EpgDatabase) {
             "mlb net" to listOf("mlb network", "mlb net"),
             "mlb network" to listOf("mlb network", "mlb net"),
             "tnt" to listOf("tnt"),
+            "tnt sports" to listOf("tnt sports", "tnt sport"),
             "tbs" to listOf("tbs"),
             "trutv" to listOf("trutv", "tru tv"),
             "usa net" to listOf("usa network", "usa net"),
