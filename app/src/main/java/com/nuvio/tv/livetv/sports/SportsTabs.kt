@@ -2,6 +2,7 @@ package com.nuvio.tv.livetv.sports
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,16 +37,46 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+
+/** A network's color when it has no channel logo to show yet — stable per name, not random. */
+private val NETWORK_PALETTE = listOf(
+    0xFF2563EB, 0xFF059669, 0xFFDC2626, 0xFF7C3AED, 0xFFD97706, 0xFF0891B2, 0xFFBE185D, 0xFF4D7C0F
+).map { Color(it) }
+
+private fun networkColor(name: String): Color =
+    NETWORK_PALETTE[kotlin.math.abs(name.hashCode()) % NETWORK_PALETTE.size]
+
+/** The network's mark: a matched channel's own logo, or an initials tile in a color stable to its name. */
+@Composable
+private fun NetworkMark(network: SportsNetwork, channel: LiveChannel?, size: Dp) {
+    val logo = channel?.logo
+    if (logo != null) {
+        Box(
+            Modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(Color.White.copy(alpha = 0.06f)),
+            contentAlignment = Alignment.Center
+        ) { AsyncImage(model = logo, contentDescription = network.name, contentScale = ContentScale.Fit, modifier = Modifier.size(size * 0.82f)) }
+    } else {
+        val initials = network.name.split(" ").filter { it.isNotBlank() }.take(2).map { it.first().uppercaseChar() }.joinToString("")
+        Box(
+            Modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(networkColor(network.name))
+                .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(size * 0.22f)),
+            contentAlignment = Alignment.Center
+        ) { LiveText(initials.ifBlank { "TV" }, color = Color.White, size = (size.value * 0.3f).sp, weight = FontWeight.Black) }
+    }
+}
 
 /*
  * The Competitions, League Networks and Tables tabs.
@@ -162,6 +193,7 @@ internal fun NetworksPage(
                         else -> "${mine.size} channels"
                     },
                     modifier = if (network == SPORTS_NETWORKS.first()) Modifier.focusRequester(first) else Modifier,
+                    mark = { NetworkMark(network, mine.firstOrNull(), 30.dp) },
                     onClick = {
                         when {
                             mine.size == 1 -> onPlay(mine.first())
