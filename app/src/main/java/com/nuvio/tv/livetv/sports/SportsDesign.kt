@@ -86,6 +86,13 @@ internal object SportsLook {
     val Live = Color(0xFFE53935)
     val Flash = Color(0xFFFFD54A)
     val Ink = Color(0xFF0B0C10)
+
+    // Top-bar tab accents: a little colour per tab (My Sports, Competitions, League Networks,
+    // Tables) instead of one flat grey row. Live now keeps [Live]; All Events stays neutral.
+    val MineGold = Color(0xFFE8B84B)
+    val CompsTeal = Color(0xFF4FD1C5)
+    val NetsBlue = Color(0xFF5B9DF2)
+    val TablesViolet = Color(0xFFB08AE8)
     val Shape = RoundedCornerShape(14.dp)
     val SmallShape = RoundedCornerShape(10.dp)
 

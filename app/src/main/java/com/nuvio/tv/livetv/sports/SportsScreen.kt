@@ -643,18 +643,18 @@ private fun SportsHub(
             val upTo = if (effectiveChip == CHIP_ALL) Modifier.focusProperties {
                 up = if (tabsState.layoutInfo.visibleItemsInfo.any { it.key == day }) dayTabReq(day) else FocusRequester.Default
             } else Modifier
-            item(key = CHIP_MINE) { FilterIcon("★", "My Sports", effectiveChip == CHIP_MINE, Modifier.focusRequester(firstChip).then(upTo), withLabel = true) { pickChip(CHIP_MINE) } }
+            item(key = CHIP_MINE) { FilterIcon("★", "My Sports", effectiveChip == CHIP_MINE, Modifier.focusRequester(firstChip).then(upTo), iconColor = SportsLook.MineGold, withLabel = true) { pickChip(CHIP_MINE) } }
             item(key = CHIP_LIVE) {
                 FilterIcon(
                     "●", if (sections.liveCount > 0) "Live now · ${sections.liveCount}" else "Live now",
-                    effectiveChip == CHIP_LIVE, upTo, withLabel = true
+                    effectiveChip == CHIP_LIVE, upTo, iconColor = SportsLook.Live, withLabel = true
                 ) { pickChip(CHIP_LIVE) }
             }
             // Everything on, day by day (live games first).
             item(key = CHIP_ALL) { FilterIcon("▦", "All Events", effectiveChip == CHIP_ALL, upTo, withLabel = true) { pickChip(CHIP_ALL) } }
-            item(key = CHIP_COMPS) { FilterIcon("🏆", "Competitions", effectiveChip == CHIP_COMPS || leagueView != null, upTo, withLabel = true) { pickChip(CHIP_COMPS) } }
-            item(key = CHIP_NETS) { FilterIcon("📺", "League Networks", effectiveChip == CHIP_NETS, upTo, withLabel = true) { pickChip(CHIP_NETS) } }
-            item(key = CHIP_TABLES) { FilterIcon("≡", "Tables", effectiveChip == CHIP_TABLES, upTo, withLabel = true) { pickChip(CHIP_TABLES) } }
+            item(key = CHIP_COMPS) { FilterIcon("🏆", "Competitions", effectiveChip == CHIP_COMPS || leagueView != null, upTo, iconColor = SportsLook.CompsTeal, withLabel = true) { pickChip(CHIP_COMPS) } }
+            item(key = CHIP_NETS) { FilterIcon("📺", "League Networks", effectiveChip == CHIP_NETS, upTo, iconColor = SportsLook.NetsBlue, withLabel = true) { pickChip(CHIP_NETS) } }
+            item(key = CHIP_TABLES) { FilterIcon("≡", "Tables", effectiveChip == CHIP_TABLES, upTo, iconColor = SportsLook.TablesViolet, withLabel = true) { pickChip(CHIP_TABLES) } }
             // Sports you follow: My Teams for that sport only.
             if (followedSports.size > 1) {
                 item(key = "sep1") { ChipGap() }
