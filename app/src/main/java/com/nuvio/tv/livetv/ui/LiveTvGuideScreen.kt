@@ -153,6 +153,15 @@ fun LiveTvGuideScreen(
     // preview window to the whole screen and back. The picture never moves to a different
     // view, which is what froze it (or left it loading) on some TVs.
     var fullscreen by remember { mutableStateOf(false) }
+    // Sports opening a channel: the guide stays covered until full screen is up.
+    var openingFullscreen by remember { mutableStateOf(LiveTvFullscreen.opening) }
+    LaunchedEffect(fullscreen) {
+        if (fullscreen) { LiveTvFullscreen.opening = false; openingFullscreen = false }
+    }
+    LaunchedEffect(openingFullscreen) {
+        // Never leave the screen black if full screen doesn't come.
+        if (openingFullscreen) { delay(2_000); LiveTvFullscreen.opening = false; openingFullscreen = false }
+    }
     // Back to Sports: the guide stays covered while the Sports page fades in, so it never shows.
     var leavingForSports by remember { mutableStateOf(false) }
     LaunchedEffect(leavingForSports) {
@@ -1933,7 +1942,7 @@ fun LiveTvGuideScreen(
                 viewModel = viewModel
             )
         }
-        if (leavingForSports) {
+        if (leavingForSports || openingFullscreen) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
         }
     }
@@ -3732,6 +3741,8 @@ object LiveTvFullscreen {
     val active = kotlinx.coroutines.flow.MutableStateFlow(false)
     val requests = kotlinx.coroutines.flow.MutableStateFlow(0)
     @Volatile var pending = false
+    /** Set when another page is opening a channel full screen, so the guide doesn't show on the way. */
+    @Volatile var opening = false
     fun request() {
         pending = true
         requests.value++
