@@ -1357,7 +1357,10 @@ fun LiveTvSettingsContent(
             onPlaylist = { p ->
                 if (p.isXtream) viewModel.addXtream(p.name, p.server, p.username, p.password)
                 else viewModel.addPlaylist(p.name, p.url, "")
-                com.nuvio.tv.livetv.record.LiveTvNotice.show("Playlist added from your phone")
+                if (p.epgUrl.isNotBlank()) viewModel.addEpg(p.name.ifBlank { "Guide" }, p.epgUrl)
+                com.nuvio.tv.livetv.record.LiveTvNotice.show(
+                    if (p.epgUrl.isNotBlank()) "Playlist and guide added from your phone" else "Playlist added from your phone"
+                )
                 close()
             },
             onCancel = close
