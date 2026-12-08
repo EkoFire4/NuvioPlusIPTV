@@ -93,6 +93,9 @@ internal object SportsLook {
     val CompsTeal = Color(0xFF4FD1C5)
     val NetsBlue = Color(0xFF5B9DF2)
     val TablesViolet = Color(0xFFB08AE8)
+    val SoonOrange = Color(0xFFF59E5B)
+    val FightPink = Color(0xFFF2709C)
+    val AllGreen = Color(0xFF7BD88F)
     val Shape = RoundedCornerShape(14.dp)
     val SmallShape = RoundedCornerShape(10.dp)
 
@@ -626,7 +629,7 @@ internal fun DayTab(text: String, selected: Boolean, modifier: Modifier = Modifi
  * to the icon ([withLabel]); a sport is just its symbol. The one switched on is filled white.
  */
 @Composable
-internal fun FilterIcon(icon: String, label: String, selected: Boolean, modifier: Modifier = Modifier, iconColor: Color? = null, withLabel: Boolean = false, onClick: () -> Unit) {
+internal fun FilterIcon(icon: String, label: String, selected: Boolean, modifier: Modifier = Modifier, iconColor: Color? = null, withLabel: Boolean = false, image: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
     Row(
@@ -636,22 +639,25 @@ internal fun FilterIcon(icon: String, label: String, selected: Boolean, modifier
             .clip(shape)
             .background(
                 when {
-                    selected -> Color.White
+                    selected -> iconColor ?: Color.White
                     focused -> SportsLook.CardRaised
                     else -> SportsLook.Card
                 }
             )
-            .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, SportsLook.Border), shape)
+            .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, iconColor?.copy(alpha = 0.45f) ?: SportsLook.Border), shape)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = if (withLabel) 12.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        LiveText(icon, color = iconColor ?: if (selected) SportsLook.Ink else Color(0xFFD7DAE3), size = 14.sp, weight = FontWeight.Bold)
+        // Selected tabs fill with their own colour, so the icon and name turn dark.
+        val tint = if (selected) SportsLook.Ink else iconColor ?: Color(0xFFD7DAE3)
+        if (image != null) androidx.tv.material3.Icon(image, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+        else LiveText(icon, color = tint, size = 14.sp, weight = FontWeight.Bold)
         if (withLabel) {
             Spacer(Modifier.width(6.dp))
-            LiveText(label, color = if (selected) SportsLook.Ink else Color.White, size = 12.sp, weight = FontWeight.ExtraBold)
+            LiveText(label, color = if (selected) SportsLook.Ink else iconColor ?: Color.White, size = 12.sp, weight = FontWeight.ExtraBold)
         }
     }
 }
