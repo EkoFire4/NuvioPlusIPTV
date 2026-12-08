@@ -1675,6 +1675,15 @@ class LiveTvRepository @Inject constructor(
             normalize(c.tvgName ?: "").takeIf { it.isNotEmpty() }?.let { byName.getOrPut(it) { ArrayList() }.add(c) }
             normalize(c.name).takeIf { it.isNotEmpty() }?.let { byName.getOrPut(it) { ArrayList() }.add(c) }
         }
+        // Tidied provider names, for channels the exact tests above find no real listings for.
+        val byClean = HashMap<String, MutableList<Pair<LiveChannel, ChannelNameCleaner.Cleaned>>>()
+        channels.forEach { c ->
+            if (c.key in overrides) return@forEach
+            val own = ChannelNameCleaner.clean(c.name)
+            // No country in the name: the group often says ("DE | SPORT").
+            val cleaned = if (own.country != null) own else own.copy(country = ChannelNameCleaner.clean(c.group).country)
+            if (cleaned.loose.length >= 3) byClean.getOrPut(cleaned.loose) { ArrayList() }.add(c to cleaned)
+        }
 
         // Every guide is read; each channel keeps its best candidate:
         //   1. real listings beat placeholder listings ("Programming", "No information", …)
@@ -1704,6 +1713,18 @@ class LiveTvRepository @Inject constructor(
             val pinnedHere = overrides.filterValues { it.sourceId == target.fileId }
             val idHits = HashMap<String, MutableSet<LiveChannel>>()
             val nameHits = HashMap<String, MutableSet<LiveChannel>>()
+            val looseHits = HashMap<String, MutableSet<LiveChannel>>()
+            val guideCountry = ChannelNameCleaner.countryOfGuide(target.url)
+            fun looseMatch(id: String, names: List<String>) {
+                val fromId = ChannelNameCleaner.cleanId(id)
+                val country = fromId.country ?: guideCountry
+                (names.map { ChannelNameCleaner.clean(it) } + fromId).forEach { g ->
+                    val guide = g.copy(country = g.country ?: country)
+                    byClean[guide.loose]?.forEach { (ch, cleaned) ->
+                        if (ChannelNameCleaner.same(cleaned, guide)) looseHits.getOrPut(id) { LinkedHashSet() }.add(ch)
+                    }
+                }
+            }
             val parsed = runCatching {
                 // What the file starts with, for the report if it can't be read at all (an
                 // error page or a login page instead of a guide shows up here).
@@ -1716,15 +1737,17 @@ class LiveTvRepository @Inject constructor(
                                 (xc.displayNames + xc.id).forEach { dn ->
                                     byName[normalize(dn)]?.let { nameHits.getOrPut(xc.id) { LinkedHashSet() }.addAll(it) }
                                 }
+                                looseMatch(xc.id, xc.displayNames)
                             }
                             if (xmlChannels.isEmpty()) null
-                            else idHits.keys + nameHits.keys + pinnedHere.values.map { it.xmltvId }
+                            else idHits.keys + nameHits.keys + looseHits.keys + pinnedHere.values.map { it.xmltvId }
                         },
                         // No channel list in this guide: keep only shows for channels the matching
                         // below can use (the same id / name test) or picked by hand, instead of
                         // every show in the file.
                         keepUnlisted = { id ->
                             byTvgId.containsKey(id.lowercase()) || byName.containsKey(normalize(id)) ||
+                                byClean.containsKey(ChannelNameCleaner.cleanId(id).loose) ||
                                 pinnedHere.values.any { it.xmltvId == id }
                         }
                     )
@@ -1777,6 +1800,7 @@ class LiveTvRepository @Inject constructor(
                     byName[normalize(id)]?.let { nameHits.getOrPut(id) { LinkedHashSet() }.addAll(it) }
                 }
             }
+            if (parsed.channels.isEmpty()) parsed.programs.keys.forEach { looseMatch(it, emptyList()) }
             var count = 0
             fun offer(xmlId: String, chans: Set<LiveChannel>, idMatch: Boolean) {
                 val raw = parsed.programs[xmlId] ?: return
@@ -1793,6 +1817,17 @@ class LiveTvRepository @Inject constructor(
             }
             idHits.forEach { (xmlId, chans) -> offer(xmlId, chans, idMatch = true) }
             nameHits.forEach { (xmlId, chans) -> offer(xmlId, chans, idMatch = false) }
+            // Tidied-name matches rank below every exact match with real listings, and only
+            // count when they bring real listings themselves.
+            looseHits.forEach looseLoop@{ (xmlId, chans) ->
+                val list = cleanListings(parsed.programs[xmlId].orEmpty())
+                if (list.isEmpty() || isPlaceholderListing(list)) return@looseLoop
+                val score = TIDIED_NAME_RANK - order
+                chans.forEach { c ->
+                    val cur = best[c.key]
+                    if (cur == null || score > cur.score) best[c.key] = Candidate(score, target.fileId, xmlId, list)
+                }
+            }
             // What this guide matched, and when it's nothing, a few ids from each side, so a
             // "0 programs matched" can be told apart: ids that don't line up, a guide with no
             // listings for these days, or no channels left to match.
@@ -1814,6 +1849,9 @@ class LiveTvRepository @Inject constructor(
                 prefs.updateEpgSources { l -> l.map { if (it.id == target.sourceId) it.copy(programCount = count) else it } }
             }
         }
+
+        val tidied = best.values.count { it.score in (TIDIED_NAME_RANK - targets.size)..TIDIED_NAME_RANK }
+        LIVE_REPORT.add("Guide: $tidied channels matched by tidied name; ${channels.count { it.key !in best && it.key !in pinned }} channels still without listings")
 
         val result = HashMap<String, List<EpgProgram>>()
         val auto = HashMap<String, EpgAssignment>()
@@ -1961,7 +1999,7 @@ class LiveTvRepository @Inject constructor(
         val assigned = changes.filterValues { it != null && !it.isNone }.mapValues { it.value!! }
 
         // Back to automatic: possible matches, from the guides' channel lists.
-        data class Cand(val order: Int, val sourceId: String, val xmltvId: String, val idMatch: Boolean)
+        data class Cand(val order: Int, val sourceId: String, val xmltvId: String, val idMatch: Boolean, val tidied: Boolean = false)
         val autoBack = changes.filterValues { it == null }.keys
         val cands = HashMap<String, MutableList<Cand>>()
         if (autoBack.isNotEmpty()) {
@@ -1973,10 +2011,19 @@ class LiveTvRepository @Inject constructor(
                 chans.forEach { c ->
                     val tvg = c.tvgId?.lowercase()?.takeIf { it.isNotBlank() }
                     val names = listOfNotNull(c.tvgName, c.name).map { normalize(it) }.filter { it.isNotEmpty() }.toSet()
+                    val own = ChannelNameCleaner.clean(c.name)
+                    val cleaned = if (own.country != null) own else own.copy(country = ChannelNameCleaner.clean(c.group).country)
+                    val guideCountry = ChannelNameCleaner.countryOfGuide(t.url)
                     list.channels.forEach { e ->
                         val idMatch = tvg != null && e.id.lowercase() == tvg
                         val nameMatch = !idMatch && names.isNotEmpty() && (e.names + e.id).any { normalize(it) in names }
-                        if (idMatch || nameMatch) cands.getOrPut(c.key) { ArrayList() } += Cand(order, t.fileId, e.id, idMatch)
+                        val tidied = !idMatch && !nameMatch && run {
+                            val fromId = ChannelNameCleaner.cleanId(e.id)
+                            val country = fromId.country ?: guideCountry
+                            (e.names.map { ChannelNameCleaner.clean(it) } + fromId)
+                                .any { ChannelNameCleaner.same(cleaned, it.copy(country = it.country ?: country)) }
+                        }
+                        if (idMatch || nameMatch || tidied) cands.getOrPut(c.key) { ArrayList() } += Cand(order, t.fileId, e.id, idMatch, tidied)
                     }
                 }
             }
@@ -2015,7 +2062,9 @@ class LiveTvRepository @Inject constructor(
             list.forEach { c ->
                 val listings = cleanListings(programsBySource[c.sourceId]?.get(c.xmltvId).orEmpty())
                 if (listings.isEmpty()) return@forEach
-                val score = guideRank(!isPlaceholderListing(listings), c.idMatch, listings, c.order)
+                val real = !isPlaceholderListing(listings)
+                if (c.tidied && !real) return@forEach
+                val score = if (c.tidied) TIDIED_NAME_RANK - c.order else guideRank(real, c.idMatch, listings, c.order)
                 if (score > bestScore) { bestScore = score; best = c to listings }
             }
             best?.let { (c, listings) ->
@@ -2507,7 +2556,8 @@ class LiveTvRepository @Inject constructor(
         // Hours read ahead of what's asked for (each read only adds the hours not loaded yet).
         private const val RANGE_SLACK_MS = 6 * HOUR
         // 2: guides compared by how far ahead they go (matched again once after updating).
-        private const val GUIDE_CACHE_VERSION = 2
+        // 3: provider channel names tidied for matching.
+        private const val GUIDE_CACHE_VERSION = 3
         private const val CHANNELS_CACHE_VERSION = 6
         private const val MAX_SAVED_LISTINGS = 300_000
         /** Titles guides use when they have no real listing. */
@@ -2532,6 +2582,9 @@ class LiveTvRepository @Inject constructor(
         private val bracketed = Regex("""\[.*?]|\(.*?\)""")
 
         private const val SOURCE_LISTS_VERSION = 1
+
+        /** Below any exact match with real listings (4,000,000+), above any placeholder one. */
+        private const val TIDIED_NAME_RANK = 3_500_000L
 
         internal fun normalize(name: String): String {
             var n = name.lowercase().trim()
