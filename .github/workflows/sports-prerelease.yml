@@ -22,7 +22,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16119535068/zip" > "$APK"
           gh release create sports-test-20261208 "$APK" \
             --repo "$GITHUB_REPOSITORY" \
-            --target 80bc4dd \
+            --target 80bc4dd0e83d006bd93f2bd967b4a5a31b75926d \
             --prerelease \
             --title "Sports test build (8 Dec)" \
             --notes "Giant match card (taller, shown by default), Confirmed/Possible channel labels, Live now/Competitions/League Networks/Tables tabs, Add From Your Phone QR for playlists, and a channel-rules guess for leagues ESPN gives no broadcaster for. The 7 Dec pre-release is still available too."
