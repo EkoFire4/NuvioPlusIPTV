@@ -10,7 +10,9 @@ internal data class PhonePlaylist(
     val url: String,
     val server: String,
     val username: String,
-    val password: String
+    val password: String,
+    /** An XMLTV guide address, if they gave one (optional either way). */
+    val epgUrl: String = ""
 ) {
     val isXtream: Boolean get() = server.isNotBlank() && username.isNotBlank() && password.isNotBlank()
     val isComplete: Boolean get() = isXtream || url.isNotBlank()
@@ -31,7 +33,7 @@ internal class PhoneSetupServer(private val onPlaylist: (PhonePlaylist) -> Unit)
         if (session.method != Method.POST) return page(form(""))
         runCatching { session.parseBody(HashMap()) }.onFailure { return page(form("That didn't arrive. Try again.")) }
         fun field(key: String) = session.parameters[key]?.firstOrNull().orEmpty().trim()
-        val playlist = PhonePlaylist(field("name"), field("url"), field("server"), field("username"), field("password"))
+        val playlist = PhonePlaylist(field("name"), field("url"), field("server"), field("username"), field("password"), field("epg"))
         if (!playlist.isComplete) return page(form("Fill in the server, username and password, or a playlist address."))
         if (used.compareAndSet(false, true)) onPlaylist(playlist)
         return page("<h1>Sent to your TV</h1><p>You can close this page.</p>")
@@ -55,5 +57,6 @@ internal class PhoneSetupServer(private val onPlaylist: (PhonePlaylist) -> Unit)
             "<h3>Xtream Codes login</h3>" + input("server", "Server, e.g. http://host:port") +
             input("username", "Username") + input("password", "Password", "password") +
             "<h3>Or a playlist address</h3>" + input("url", "M3U address") +
+            "<h3>TV guide (optional)</h3>" + input("epg", "XMLTV address, e.g. http://…/epg.xml.gz") +
             "<button type='submit'>Send to TV</button></form>"
 }
