@@ -1,0 +1,29 @@
+name: Publish isolated sports pre-release 1.0
+on:
+  push:
+    branches: [integration/sports-borrowed]
+    paths: [.github/workflows/publish-integration-prerelease.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download validated Build 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh run download 48065908476 --name borrowed-sports-test-apk --dir apks
+          find apks -type f -name '*.apk' -print
+          mapfile -t files < <(find apks -type f -name '*.apk')
+          test "${#files[@]}" -gt 0
+          mkdir release-assets
+          for f in "${files[@]}"; do cp "$f" "release-assets/$(basename "$f")"; done
+          if gh release view sports-v1.0 >/dev/null 2>&1; then
+            echo "Release tag already exists; refusing to overwrite"
+            exit 1
+          fi
+          gh release create sports-v1.0 release-assets/*.apk --target 6500bde5c0d684862dd18641f1439e164335fc16 --prerelease --title "Nuvio + Sports 1.0 (Pre-release)" --notes "Validated integration Build 2. Native QR configuration included; account and IPTV QR functionality await device testing. Independent integration branch."
