@@ -2,6 +2,8 @@
 
 package com.nuvio.tv.livetv.sports
 
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.SportsMma
 import androidx.compose.material.icons.filled.CellTower
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -660,10 +662,10 @@ private fun SportsHub(
                 ) { pickChip(CHIP_LIVE) }
             }
             item(key = CHIP_SOON) { FilterIcon("◷", "Starting Soon", effectiveChip == CHIP_SOON, upTo, iconColor = SportsLook.SoonOrange, withLabel = true) { pickChip(CHIP_SOON) } }
-            item(key = CHIP_FIGHT) { FilterIcon("🥊", "Fight Night", effectiveChip == CHIP_FIGHT, upTo, iconColor = SportsLook.FightPink, withLabel = true) { pickChip(CHIP_FIGHT) } }
+            item(key = CHIP_FIGHT) { FilterIcon("🥊", "Fight Night", effectiveChip == CHIP_FIGHT, upTo, iconColor = SportsLook.FightPink, withLabel = true, image = androidx.compose.material.icons.Icons.Filled.SportsMma) { pickChip(CHIP_FIGHT) } }
             // Everything on, day by day (live games first).
             item(key = CHIP_ALL) { FilterIcon("▦", "All Events", effectiveChip == CHIP_ALL, upTo, iconColor = SportsLook.AllGreen, withLabel = true) { pickChip(CHIP_ALL) } }
-            item(key = CHIP_COMPS) { FilterIcon("🏆", "Competitions", effectiveChip == CHIP_COMPS || leagueView != null, upTo, iconColor = SportsLook.CompsTeal, withLabel = true) { pickChip(CHIP_COMPS) } }
+            item(key = CHIP_COMPS) { FilterIcon("🏆", "Competitions", effectiveChip == CHIP_COMPS || leagueView != null, upTo, iconColor = SportsLook.CompsTeal, withLabel = true, image = androidx.compose.material.icons.Icons.Filled.EmojiEvents) { pickChip(CHIP_COMPS) } }
             item(key = CHIP_NETS) { FilterIcon("📺", "League Networks", effectiveChip == CHIP_NETS, upTo, iconColor = SportsLook.NetsBlue, withLabel = true, image = androidx.compose.material.icons.Icons.Filled.CellTower) { pickChip(CHIP_NETS) } }
             item(key = CHIP_TABLES) { FilterIcon("≡", "Tables", effectiveChip == CHIP_TABLES, upTo, iconColor = SportsLook.TablesViolet, withLabel = true) { pickChip(CHIP_TABLES) } }
             // Sports you follow: My Teams for that sport only.

@@ -639,25 +639,31 @@ internal fun FilterIcon(icon: String, label: String, selected: Boolean, modifier
             .clip(shape)
             .background(
                 when {
-                    selected -> iconColor ?: Color.White
+                    selected -> Color.White
                     focused -> SportsLook.CardRaised
                     else -> SportsLook.Card
                 }
             )
-            .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, iconColor?.copy(alpha = 0.45f) ?: SportsLook.Border), shape)
+            .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, SportsLook.Border), shape)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(horizontal = if (withLabel) 12.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        // Selected tabs fill with their own colour, so the icon and name turn dark.
-        val tint = if (selected) SportsLook.Ink else iconColor ?: Color(0xFFD7DAE3)
+        // Calm tabs: a white pill for the picked one, grey names, and only a softened touch of
+        // each tab's colour on its icon (Live keeps its red, as it means something).
+        val tint = when {
+            selected -> SportsLook.Ink
+            iconColor == null -> Color(0xFFD7DAE3)
+            iconColor == SportsLook.Live -> iconColor
+            else -> androidx.compose.ui.graphics.lerp(iconColor, Color(0xFFC5C9D6), 0.45f)
+        }
         if (image != null) androidx.tv.material3.Icon(image, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
         else LiveText(icon, color = tint, size = 14.sp, weight = FontWeight.Bold)
         if (withLabel) {
             Spacer(Modifier.width(6.dp))
-            LiveText(label, color = if (selected) SportsLook.Ink else iconColor ?: Color.White, size = 12.sp, weight = FontWeight.ExtraBold)
+            LiveText(label, color = if (selected) SportsLook.Ink else Color(0xFFC5C9D6), size = 12.sp, weight = FontWeight.ExtraBold)
         }
     }
 }
