@@ -153,6 +153,12 @@ fun LiveTvGuideScreen(
     // preview window to the whole screen and back. The picture never moves to a different
     // view, which is what froze it (or left it loading) on some TVs.
     var fullscreen by remember { mutableStateOf(false) }
+    // Back to Sports: the guide stays covered while the Sports page fades in, so it never shows.
+    var leavingForSports by remember { mutableStateOf(false) }
+    LaunchedEffect(leavingForSports) {
+        // Only if we're somehow still here: never leave the screen black.
+        if (leavingForSports) { delay(1_500); leavingForSports = false }
+    }
     // For the smoothness line in the start-up report: guide and full screen counted apart.
     val perfView = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(fullscreen) {
@@ -1914,6 +1920,7 @@ fun LiveTvGuideScreen(
                     fullscreenComing = false
                     if (com.nuvio.tv.livetv.sports.SportsLaunch.takeReturnToSports()) {
                         // Opened from the Sports page: back to the game you picked there.
+                        leavingForSports = true
                         fullscreen = false
                         onReturnToSports()
                     } else {
@@ -1925,6 +1932,9 @@ fun LiveTvGuideScreen(
                 embedded = true,
                 viewModel = viewModel
             )
+        }
+        if (leavingForSports) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
         }
     }
     }
