@@ -42,9 +42,9 @@ private data class AllowedChannelsInputs(
  * nothing new, even across a large channel list.
  */
 internal fun allowedLiveTvChannelsFlow(
-    channels: StateFlow<List<LiveChannel>>,
-    user: StateFlow<LiveUserState>,
-    settings: StateFlow<LiveTvSettings>,
+    channels: Flow<List<LiveChannel>>,
+    user: Flow<LiveUserState>,
+    settings: Flow<LiveTvSettings>,
 ) = kotlinx.coroutines.flow.combine(channels, user, settings, ParentalControls.unlocked) { c, u, s, unlocked ->
     AllowedChannelsInputs(c, u.hiddenChannels, u.hiddenGroups, u.lockedGroups, u.customGroups, s.parentalPin, s.lockAdultContent, s.channelSort, unlocked)
 }.distinctUntilChanged().map { inputs ->
