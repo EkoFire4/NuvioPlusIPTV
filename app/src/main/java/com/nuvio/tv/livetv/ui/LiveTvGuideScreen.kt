@@ -146,6 +146,7 @@ fun LiveTvGuideScreen(
     onOpenNuvioSearch: () -> Unit = onFindInNuvio,
     /** Full screen was opened from the Sports page: Back goes back there. */
     onReturnToSports: () -> Unit = {},
+    onOpenMultiview: () -> Unit = {},
     viewModel: LiveTvViewModel = hiltViewModel()
 ) {
     // Full screen happens right here, TiviMate style: the same video view grows from the
@@ -1731,7 +1732,8 @@ fun LiveTvGuideScreen(
                 onFindInNuvio = { p -> menuTarget = null; findInNuvio(p) },
                 onSearch = { menuTarget = null; LiveTvSearchBridge.origin.value = LiveTvSearchBridge.GUIDE; onOpenNuvioSearch() },
                 onRefresh = { menuTarget = null; viewModel.refresh() },
-                onSettings = { menuTarget = null; onOpenSettings() }
+                onSettings = { menuTarget = null; onOpenSettings() },
+                onOpenMultiview = { menuTarget = null; onOpenMultiview() }
             )
         }
         infoTarget?.let { target ->
@@ -2940,7 +2942,8 @@ private fun ChannelContextMenu(
     onScheduleRecording: () -> Unit = {},
     onSearch: () -> Unit,
     onRefresh: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onOpenMultiview: () -> Unit = {}
 ) {
     val first = remember { FocusRequester() }
     val ch = target.channel
@@ -2988,6 +2991,8 @@ private fun ChannelContextMenu(
             item { MenuItem("Copy channel…", onClick = onCopy) }
             if (isCopyHere) item { MenuItem("Remove copy from this group", onClick = onRemoveCopy) }
             item { MenuItem("Hide group \"${ch.group}\"", onClick = onHideGroup) }
+            item { MenuItem("Open Multiview", onClick = onOpenMultiview) }
+            item { MenuItem("Add to Multiview", onClick = { com.nuvio.tv.livetv.multiview.MultiviewQueue.addAndAnnounce(ch.key); onDismiss() }) }
             item { MenuItem("Update playlists & EPG", onClick = onRefresh) }
             item { MenuItem("Live TV settings", onClick = onSettings) }
         }
