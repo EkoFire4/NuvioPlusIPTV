@@ -5,7 +5,7 @@ import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.model.LiveTvSettings
 import com.nuvio.tv.livetv.model.LiveUserState
 import com.nuvio.tv.livetv.parental.ParentalControls
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -14,31 +14,14 @@ import kotlinx.coroutines.flow.map
  * including custom groups), applied without building the guide's full [com.nuvio.tv.livetv.model.ChannelGroup]
  * list — multiview's channel picker needs the filtered, sorted list only, not the group metadata.
  *
- * This mirrors `LiveTvViewModel.buildUi`'s private `allVisibleChannels = sorted(visible)` formula
- * exactly (that function stays private and unchanged; duplicating this one small piece here is
- * lower risk than widening a 300-line method's visibility). If the guide's own hide/lock rule ever
- * changes, this needs the matching change — kept intentionally small so that's easy to spot.
+ * Delegates to the real [buildUi] (the same function the guide itself calls) rather than
+ * reimplementing its visibility rule a second time, so the two can't drift apart.
  */
 internal fun allowedLiveTvChannels(
     channels: List<LiveChannel>,
     user: LiveUserState,
     settings: LiveTvSettings,
-): List<LiveChannel> {
-    val shown = channels.filter { it.key !in user.hiddenChannels && it.groupId !in user.hiddenGroups }
-    val lockedIds = HashSet<String>()
-    shown.distinctBy { it.groupId }.forEach { c ->
-        if (ParentalControls.isLocked(c.groupId, c.group, settings, user.lockedGroups)) lockedIds += c.groupId
-    }
-    user.customGroups.forEach { g ->
-        if (ParentalControls.isLocked(g.id, g.name, settings, user.lockedGroups)) lockedIds += g.id
-    }
-    val visible = shown.filter { it.groupId !in lockedIds }
-    return when (settings.channelSort) {
-        ChannelSort.PLAYLIST -> visible
-        ChannelSort.NUMBER -> visible.sortedBy { it.number }
-        ChannelSort.NAME -> visible.sortedBy { it.name.lowercase() }
-    }
-}
+): List<LiveChannel> = buildUi(channels, user, settings, null, "", true).allVisibleChannels
 
 /** The parts of [LiveUserState] and [LiveTvSettings] [allowedLiveTvChannels] actually reads. */
 private data class AllowedChannelsInputs(
