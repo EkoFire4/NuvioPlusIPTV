@@ -33,8 +33,8 @@ jobs:
 
       - name: Write app keys
         env:
-          NUVIO_BACKEND_URL: ${{ secrets.NUVIO_BACKEND_URL }}
-          NUVIO_BACKEND_KEY: ${{ secrets.NUVIO_BACKEND_KEY }}
+          NUVIO_BACKEND_URL: ${{ secrets.NUVIO_BACKEND_URL || 'https://api.nuvio.tv' }}
+          NUVIO_BACKEND_KEY: ${{ secrets.NUVIO_BACKEND_KEY || 'sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN' }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
