@@ -140,4 +140,6 @@ class SportsViewModel @Inject constructor(
 
     suspend fun teams(league: League): List<TeamInfo> = repo.teams(league)
     suspend fun plays(ev: SportsEvent): List<ScoringPlay> = repo.scoringPlays(ev)
+
+    internal suspend fun matchCentre(ev: SportsEvent): MatchCentre? = repo.matchCentre(ev)
 }

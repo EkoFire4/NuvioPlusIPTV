@@ -68,6 +68,9 @@ internal class SportsFeeds {
     fun summary(league: League, espnId: String): List<ScoringPlay> =
         parseSummary(JSONObject(get("$ESPN${league.espnPath}/summary?event=$espnId")))
 
+    internal fun matchCentre(league: League, espnId: String): MatchCentre =
+        parseMatchCentre(JSONObject(get("$ESPN${league.espnPath}/summary?event=$espnId")), System.currentTimeMillis())
+
     // ------------------------------------------------------------------ sporting-events.org
 
     fun fixturesRaw(slug: String): String = get("https://sporting-events.org/data/$slug.json")

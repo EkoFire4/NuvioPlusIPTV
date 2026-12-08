@@ -967,6 +967,13 @@ class SportsRepository @Inject constructor(
         list
     }
 
+    /** The football match centre's timeline and statistics; null when ESPN can't be asked. */
+    internal suspend fun matchCentre(ev: SportsEvent): MatchCentre? = withContext(Dispatchers.IO) {
+        val league = SportsCatalog.league(ev.leagueId) ?: return@withContext null
+        val id = ev.espnId ?: return@withContext null
+        runCatching { feeds.matchCentre(league, id) }.getOrNull()
+    }
+
     // ------------------------------------------------------------------ your choices
 
     fun updateSettings(transform: (SportsSettings) -> SportsSettings) {

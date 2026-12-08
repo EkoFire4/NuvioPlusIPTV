@@ -1120,9 +1120,31 @@ private fun GamePage(
     }
     val firstAction = remember(ev.id) { FocusRequester() }
     val plays = rememberScoringPlays(ev, settings.hideScores, viewModel)
+    // Football from ESPN gets the match centre: big scoreline, timeline and statistics.
+    val home = ev.home
+    val away = ev.away
+    val matchPage = sport == Sport.FOOTBALL && ev.espnId != null && home != null && away != null
+    val centre = rememberMatchCentre(ev, matchPage && !settings.hideScores, viewModel)
+    // The Watch button sits on the big scoreline, which gives way to the small one beside video.
+    val watch = matches.firstOrNull()?.takeIf { matchPage && !videoOn && ev.state == GameState.LIVE }
+    val watchFocus = remember(ev.id) { FocusRequester() }
     LaunchedEffect(ev.id) {
         delay(120)
-        runCatching { if (matches.isNotEmpty()) first.requestFocus() else firstAction.requestFocus() }
+        runCatching {
+            when {
+                watch != null -> watchFocus.requestFocus()
+                matches.isNotEmpty() -> first.requestFocus()
+                else -> firstAction.requestFocus()
+            }
+        }
+    }
+
+    // The Watch button goes when the video window opens: keep the remote on that channel's row.
+    LaunchedEffect(videoOn) {
+        if (matchPage && videoOn && matches.isNotEmpty()) {
+            delay(150)
+            runCatching { first.requestFocus() }
+        }
     }
 
     val top: @Composable () -> Unit = {
@@ -1131,13 +1153,26 @@ private fun GamePage(
             Spacer(Modifier.width(10.dp))
             LiveText(listOfNotNull(league?.name, ev.subtitle?.takeIf { sides.size == 2 }).joinToString(" · "), color = SportsLook.Dim, size = 12.sp)
         }
-        ScoreboardStrip(ev, settings.hideScores, now, use24h, height = if (sides.size == 2) 124.dp else 100.dp, big = true)
+        if (matchPage && !videoOn && home != null && away != null) {
+            val button: (@Composable () -> Unit)? = if (watch == null) null else {
+                {
+                    SportsAction(
+                        if (watch.sure) "▶  Watch live" else "▶  Watch live · possible channel",
+                        modifier = Modifier.focusRequester(watchFocus),
+                        onClick = { onChoose(watch) }
+                    )
+                }
+            }
+            MatchHero(ev, home, away, centre, settings.hideScores, use24h, button)
+        } else {
+            ScoreboardStrip(ev, settings.hideScores, now, use24h, height = if (sides.size == 2) 124.dp else 100.dp, big = true)
+        }
     }
     val channels: @Composable () -> Unit = {
         SectionHeader("WATCH ON YOUR CHANNELS")
         when {
             matches.isNotEmpty() -> LazyColumn(
-                Modifier.heightIn(max = 200.dp).keepFocusWhileHeld(horizontal = false),
+                Modifier.heightIn(max = if (matchPage && !videoOn) 140.dp else 200.dp).keepFocusWhileHeld(horizontal = false),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
             ) {
@@ -1221,7 +1256,11 @@ private fun GamePage(
         }
     }
     val details: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth()) {
+        // Beside video there isn't room for it, so the usual short list stays.
+        if (centre != null && !videoOn && !settings.hideScores && home != null && away != null &&
+            (centre.events.isNotEmpty() || centre.stats.isNotEmpty())
+        ) MatchDetails(centre, home, away, use24h)
+        else Column(Modifier.fillMaxWidth()) {
             if (sides.size == 2 && showScore && sides.any { it.periods.isNotEmpty() }) {
                 Column(Modifier.fillMaxWidth().sportsFrame(false, accent = NuvioTheme.colors.Secondary).padding(horizontal = 12.dp, vertical = 9.dp)) {
                     LiveText(periodHeading(sport), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
