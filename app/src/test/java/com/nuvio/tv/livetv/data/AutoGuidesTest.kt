@@ -17,8 +17,8 @@ class AutoGuidesTest {
 
     @Test
     fun onlyTheBiggestFewAreFetched() {
-        val many = listOf("de", "it", "fr", "es", "nl", "be", "pt", "pl", "se", "no").mapIndexed { i, c -> c to 100 - i }.toMap()
-        assertEquals(8, AutoGuides.countries(many).size)
+        val many = listOf("de", "it", "fr", "es", "nl", "be", "pt", "pl", "se", "no", "dk", "fi", "au").mapIndexed { i, c -> c to 100 - i }.toMap()
+        assertEquals(12, AutoGuides.countries(many).size)
     }
 
     @Test

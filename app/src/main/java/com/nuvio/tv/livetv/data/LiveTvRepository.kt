@@ -604,13 +604,19 @@ class LiveTvRepository @Inject constructor(
             if (forceEpg || stale || forcedHere || (target.sourceId == null && changed && !file.exists())) {
                 setStatus(loading = true, message = "Downloading guide \"${target.name}\"…")
                 LIVE_REPORT.add("Downloading guide \"${target.name}\" (user agent: ${target.userAgent.ifBlank { "app default" }})")
-                val result = runCatching {
+                suspend fun fetch() = runCatching {
                     download(
                         target.url, file, target.userAgent,
                         progressLabel = "Downloading guide \"${target.name}\"",
                         full = forceEpg || forcedHere,
                         reportAs = target.name
                     )
+                }
+                var result = fetch()
+                // The free country guides' server drops the odd request: one more go.
+                if (target.auto && result.isFailure) {
+                    kotlinx.coroutines.delay(3_000)
+                    result = fetch()
                 }
                 if (result.getOrNull() == true) changed = true
                 val err = result.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
@@ -1582,7 +1588,11 @@ class LiveTvRepository @Inject constructor(
             }
         }
         if (prefs.currentSettings().autoGuides) {
-            autoGuideCountries().forEach { country ->
+            val chosen = autoGuideCountries()
+            if (chosen.isNotEmpty()) {
+                LIVE_REPORT.add("Automatic guides chosen: " + chosen.joinToString { it.uppercase() })
+            }
+            chosen.forEach { country ->
                 val url = AutoGuides.url(country) ?: return@forEach
                 if (targets.none { it.url == url }) {
                     targets += EpgTarget(
@@ -1878,12 +1888,13 @@ class LiveTvRepository @Inject constructor(
             // What this guide matched, and when it's nothing, a few ids from each side, so a
             // "0 programs matched" can be told apart: ids that don't line up, a guide with no
             // listings for these days, or no channels left to match.
-            val matchedChannels = (idHits.values.flatten() + nameHits.values.flatten()).mapTo(HashSet()) { it.key }.size
+            val matchedChannels = (idHits.values.flatten() + nameHits.values.flatten() + looseHits.values.flatten())
+                .mapTo(HashSet()) { it.key }.size
             LIVE_REPORT.add(
                 "Guide \"${target.name}\": ${entries.size} guide channels, ${parsed.programs.size} with listings kept; " +
-                    "matched ${idHits.size} by id, ${nameHits.size} by name → $matchedChannels channels, $count listings"
+                    "matched ${idHits.size} by id, ${nameHits.size} by name, ${looseHits.size} by tidied name → $matchedChannels channels, $count listings"
             )
-            if (count == 0) {
+            if (count == 0 && looseHits.isEmpty()) {
                 val guideIds = entries.take(3).joinToString { it.id }
                 val ourIds = channels.mapNotNull { it.tvgId?.takeIf { id -> id.isNotBlank() } }.take(3).joinToString()
                 val totalListings = parsed.programs.values.sumOf { it.size }
@@ -1897,7 +1908,10 @@ class LiveTvRepository @Inject constructor(
             }
         }
 
-        val tidied = best.values.count { it.score in (TIDIED_NAME_RANK - targets.size)..TIDIED_NAME_RANK }
+        val tidied = best.values.count {
+            it.score in (TIDIED_NAME_RANK - targets.size)..TIDIED_NAME_RANK ||
+                it.score in (AUTO_TIDIED_RANK - targets.size)..AUTO_TIDIED_RANK
+        }
         LIVE_REPORT.add("Guide: $tidied channels matched by tidied name; ${channels.count { it.key !in best && it.key !in pinned }} channels still without listings")
 
         val result = HashMap<String, List<EpgProgram>>()
@@ -2610,7 +2624,7 @@ class LiveTvRepository @Inject constructor(
         private const val RANGE_SLACK_MS = 6 * HOUR
         // 2: guides compared by how far ahead they go (matched again once after updating).
         // 3: provider channel names tidied for matching.
-        private const val GUIDE_CACHE_VERSION = 3
+        private const val GUIDE_CACHE_VERSION = 4
         private const val CHANNELS_CACHE_VERSION = 6
         private const val MAX_SAVED_LISTINGS = 300_000
         /** Titles guides use when they have no real listing. */

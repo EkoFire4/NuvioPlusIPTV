@@ -43,6 +43,27 @@ class ChannelNameCleanerTest {
     }
 
     @Test
+    fun countriesWrittenInFullAreRead() {
+        assertEquals("fr", clean("FRANCE | beIN Sports 1").country)
+        assertEquals("nl", clean("NETHERLANDS: Ziggo Sport 1").country)
+        assertEquals("us", clean("United States - ESPN").country)
+        assertNull(clean("France 24").country)
+        assertEquals("france24", clean("France 24").key)
+    }
+
+    @Test
+    fun aServerNameInFrontOfAGroupIsSkipped() {
+        assertEquals("nl", clean("[line.example.net] NL \u2503 SPORT").country)
+        assertEquals("uk", clean("[UK] TNT Sports 1").country)
+    }
+
+    @Test
+    fun aTrailingChannelIsOptionalOnlyForLongerNames() {
+        assertTrue(same(clean("DE \u2503 AUTO MOTOR SPORT CHANNEL HD"), cleanId("Auto.Motor.Sport.de")))
+        assertEquals("disneychannel", clean("Disney Channel").key)
+    }
+
+    @Test
     fun guideFileNamesGiveACountry() {
         assertEquals("de", ChannelNameCleaner.countryOfGuide("https://example.invalid/epg_ripper_DE1.xml.gz"))
     }

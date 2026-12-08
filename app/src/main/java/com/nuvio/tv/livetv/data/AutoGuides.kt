@@ -22,7 +22,7 @@ internal object AutoGuides {
     private const val MIN_CHANNELS = 3
 
     /** Keeps a low-memory TV stick from reading dozens of guides. */
-    private const val MAX_COUNTRIES = 8
+    private const val MAX_COUNTRIES = 12
 
     /**
      * The countries to fetch, given how many channels name each. The UK is always one: channels

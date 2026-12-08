@@ -21,13 +21,28 @@ internal object ChannelNameCleaner {
         "nz" to "nz", "za" to "za", "ng" to "ng", "tr" to "tr", "gr" to "gr", "ro" to "ro"
     )
 
+    /** Countries written out in full. Only read when a separator follows, so "France 24" stays whole. */
+    private val COUNTRY_NAMES = mapOf(
+        "england" to "uk", "britain" to "uk", "ireland" to "ie", "canada" to "ca", "germany" to "de",
+        "deutschland" to "de", "deu" to "de", "austria" to "at", "switzerland" to "ch", "italy" to "it",
+        "italia" to "it", "france" to "fr", "fra" to "fr", "spain" to "es", "espana" to "es",
+        "netherlands" to "nl", "holland" to "nl", "nederland" to "nl", "nld" to "nl", "belgium" to "be",
+        "portugal" to "pt", "prt" to "pt", "poland" to "pl", "polska" to "pl", "sweden" to "se",
+        "norway" to "no", "denmark" to "dk", "finland" to "fi", "australia" to "au", "nigeria" to "ng",
+        "turkey" to "tr", "turkiye" to "tr", "greece" to "gr", "romania" to "ro"
+    )
+
+    /** A provider's server name in front of a group: "[line.example.net] NL | SPORT". */
+    private val SERVER_TAG = Regex("""^\s*\[[^\]]*[a-z0-9-]\.[a-z]{2,}[^\]]*]""")
+    private val LONG_COUNTRY = Regex("""^united (kingdom|states)(?=\s*[^a-z0-9\s+&])""")
+
     /** Labels providers put in front of the country ("VIP | UK | …"). */
     private val LEADING_LABELS = setOf("vip", "4k", "uhd", "fhd", "hd")
 
     private val MARKS = Regex("\\p{M}+")
     private val BRACKETED = Regex("""\[[^\]]*]|\([^)]*\)""")
     private val LEADING_SYMBOLS = Regex("""^[^a-z0-9]+""")
-    private val FIRST_WORD = Regex("""^([a-z0-9]{2,3})(?![a-z0-9])(.*)$""")
+    private val FIRST_WORD = Regex("""^([a-z]{4,}|[a-z0-9]{2,3})(?![a-z0-9])(.*)$""")
     private val SEPARATOR = Regex("""^\s*[^a-z0-9\s+&]""")
     private val NOISE = Regex(
         """(?<![a-z0-9])(fhd|uhd|hd|sd|4k|8k|hevc|h\.?26[45]|raw|backup|vip|hq|lq|multi|(?:50|60) ?fps|(?:2160|1080|720|576|480)[pi]?|3840p)(?![a-z0-9])"""
@@ -37,15 +52,21 @@ internal object ChannelNameCleaner {
         // NFKD turns raised letters (ᴴᴰ, ᴿᴬᵂ) into ordinary ones.
         var s = Normalizer.normalize(name, Normalizer.Form.NFKD).replace(MARKS, "").lowercase(Locale.ROOT)
         var country: String? = null
+        s = s.replace(SERVER_TAG, "")
         // "[UK] …", "|UK| …", "UK: …", "UK - …", "UK ★ …", "VIP | DE | …"
         for (i in 0 until 3) {
             s = s.replace(LEADING_SYMBOLS, "")
+                .replace(LONG_COUNTRY) { if (it.groupValues[1] == "kingdom") "uk" else "usa" }
             val m = FIRST_WORD.find(s) ?: break
             val word = m.groupValues[1]
             val rest = m.groupValues[2]
             val code = COUNTRIES[word]
             val separated = SEPARATOR.containsMatchIn(rest)
-            if (code != null && (separated || word == "uk" || word == "usa")) {
+            val named = if (separated) COUNTRY_NAMES[word] else null
+            if (named != null) {
+                country = named
+                s = rest
+            } else if (code != null && (separated || word == "uk" || word == "usa")) {
                 country = code
                 s = rest
             } else if (word in LEADING_LABELS && separated) {
@@ -53,7 +74,9 @@ internal object ChannelNameCleaner {
             } else break
         }
         s = s.replace(BRACKETED, " ").replace(NOISE, " ").replace("+", " plus ").replace("&", " and ")
-        val words = s.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        var words = s.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        // "Auto Motor Sport Channel" is "Auto Motor Sport" in the guide; "Disney Channel" keeps it.
+        if (words.size > 2 && words.last() == "channel") words = words.dropLast(1)
         return Cleaned(
             key = words.joinToString(""),
             loose = words.joinToString("") { if (it == "sports") "sport" else it },
