@@ -122,6 +122,8 @@ object SportsLaunch {
 
 private const val CHIP_MINE = "mine"
 private const val CHIP_LIVE = "live"
+private const val CHIP_SOON = "soon"
+private const val CHIP_FIGHT = "fight"
 private const val CHIP_ALL = "all"
 private const val CHIP_COMPS = "comps"
 private const val CHIP_NETS = "nets"
@@ -476,7 +478,7 @@ private fun SportsHub(
     // Picking a filter puts the highlight on the page: All Events' first game (the first one on
     // now), My Sports' big card.
     var contentJump by remember { mutableIntStateOf(0) }
-    val pickChip: (String) -> Unit = { c -> if (c == CHIP_LIVE) onDay(0); onChip(c); contentJump++ }
+    val pickChip: (String) -> Unit = { c -> if (c == CHIP_LIVE || c == CHIP_SOON) onDay(0); onChip(c); contentJump++ }
     val dayTabReqs = remember { HashMap<Int, FocusRequester>() }
     // The day tabs' row: kept so the day you're on is on screen whenever the row isn't in use
     // (Up from the buttons below goes to it; a day scrolled off the row can't be reached).
@@ -526,10 +528,12 @@ private fun SportsHub(
                 (!filterToChannels || ev.state == GameState.POST || isMine(ev, follows) || matches[ev.id]?.isNotEmpty() == true)
         }
     }
-    val shown = remember(dayEvents, effectiveChip, follows) {
+    val shown = remember(dayEvents, effectiveChip, follows, now / 60_000L) {
         when (effectiveChip) {
             CHIP_MINE -> dayEvents.filter { isMine(it, follows) }
             CHIP_LIVE -> dayEvents.filter { it.state == GameState.LIVE }
+            CHIP_SOON -> dayEvents.filter { it.state == GameState.PRE && it.hasTime && it.startMs >= now && it.startMs - now <= 60 * 60_000L }
+            CHIP_FIGHT -> dayEvents.filter { SportsCatalog.league(it.leagueId)?.sport in setOf(Sport.FIGHTING, Sport.WRESTLING) }
             CHIP_ALL -> dayEvents
             else -> if (effectiveChip.startsWith(CHIP_LEAGUE)) dayEvents
             else dayEvents.filter { SportsCatalog.league(it.leagueId)?.sport?.name == effectiveChip }
@@ -650,6 +654,8 @@ private fun SportsHub(
                     effectiveChip == CHIP_LIVE, upTo, withLabel = true
                 ) { pickChip(CHIP_LIVE) }
             }
+            item(key = CHIP_SOON) { FilterIcon("◷", "Starting Soon", effectiveChip == CHIP_SOON, upTo, withLabel = true) { pickChip(CHIP_SOON) } }
+            item(key = CHIP_FIGHT) { FilterIcon("🥊", "Fight Night", effectiveChip == CHIP_FIGHT, upTo, withLabel = true) { pickChip(CHIP_FIGHT) } }
             // Everything on, day by day (live games first).
             item(key = CHIP_ALL) { FilterIcon("▦", "All Events", effectiveChip == CHIP_ALL, upTo, withLabel = true) { pickChip(CHIP_ALL) } }
             item(key = CHIP_COMPS) { FilterIcon("🏆", "Competitions", effectiveChip == CHIP_COMPS || leagueView != null, upTo, withLabel = true) { pickChip(CHIP_COMPS) } }
@@ -1047,6 +1053,8 @@ private fun EmptyDay(chip: String, loading: Boolean, anyToday: Boolean, followsE
                 chip == CHIP_MINE && followsEmpty -> "You're not following any teams yet."
                 chip == CHIP_MINE -> "Nothing from your teams on this day."
                 chip == CHIP_LIVE -> "Nothing on right now."
+                chip == CHIP_SOON -> "No events starting in the next hour."
+                chip == CHIP_FIGHT -> "No combat sports events on this day."
                 else -> "Nothing on this day."
             },
             size = 17.sp, weight = FontWeight.Bold
