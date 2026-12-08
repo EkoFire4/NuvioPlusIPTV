@@ -1948,11 +1948,11 @@ private fun LegacySidebarButton(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val itemShape = NuvioTheme.shapes.navItem
-    val own = sidebarAccent(iconRes, icon)
+    val calm = isMenuEntry(iconRes, icon)
     val backgroundColor by animateColorAsState(
         targetValue = when {
-            own != null && isFocused -> own
-            own != null && expanded && selected -> own.copy(alpha = 0.18f)
+            calm && isFocused -> MenuFocus
+            calm && expanded && selected -> Color.White.copy(alpha = 0.08f)
             isFocused -> NuvioTheme.colors.FocusBackground
             expanded && selected -> NuvioTheme.colors.Secondary
             else -> Color.Transparent
@@ -1961,8 +1961,9 @@ private fun LegacySidebarButton(
     )
     val contentColor by animateColorAsState(
         targetValue = when {
-            own != null && isFocused -> SidebarAccentInk
-            own != null -> own
+            calm && isFocused -> MenuFocusInk
+            calm && selected -> MenuCurrent
+            calm -> MenuIdle
             isFocused -> NuvioTheme.colors.TextPrimary
             expanded && selected -> NuvioTheme.colors.OnSecondary
             else -> NuvioTheme.colors.TextSecondary
@@ -1971,8 +1972,9 @@ private fun LegacySidebarButton(
     )
     val iconTint by animateColorAsState(
         targetValue = when {
-            own != null && isFocused -> SidebarAccentInk
-            own != null -> own
+            calm && isFocused -> MenuFocusInk
+            calm && selected -> MenuCurrent
+            calm -> MenuIdle
             isFocused -> NuvioTheme.colors.TextPrimary
             expanded && selected -> NuvioTheme.colors.OnSecondary
             selected -> NuvioTheme.colors.Secondary
@@ -1981,7 +1983,7 @@ private fun LegacySidebarButton(
         },
         label = "legacySidebarItemIconTint"
     )
-    val selectedCollapsedIconBrush = if (selected && !expanded && own == null) {
+    val selectedCollapsedIconBrush = if (selected && !expanded && !calm) {
         NuvioTheme.palette.accentBrush()
     } else {
         null
@@ -2012,8 +2014,8 @@ private fun LegacySidebarButton(
             border = androidx.tv.material3.Border.None,
             focusedBorder = androidx.tv.material3.Border(
                 border = androidx.compose.foundation.BorderStroke(
-                    if (own != null) 2.dp else NuvioStrokes.tokens.thin,
-                    if (own != null) Color.White else Color.Transparent
+                    NuvioStrokes.tokens.thin,
+                    Color.Transparent
                 ),
                 shape = itemShape
             )
@@ -2024,6 +2026,7 @@ private fun LegacySidebarButton(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .currentPageBar(calm && selected)
                 .semantics {
                     contentDescription = label
                     role = Role.Tab
