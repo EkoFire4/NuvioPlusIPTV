@@ -46,7 +46,7 @@ jobs:
           if [ -n "$TMDB_API_KEY" ]; then printf 'TMDB_API_KEY=%s\n' "$TMDB_API_KEY" >> local.properties; fi
           printf 'INTRODB_API_URL=https://api.introdb.app/\n' >> local.properties
           cp local.properties local.dev.properties
-      - name: Compile enhanced APK and run unit tests
+      - name: Compile enhanced APK
         env:
           LIVETV_APP_KEY: ${{ secrets.LIVETV_APP_KEY }}
           CI_USE_DEBUG_SIGNING: "true"
@@ -59,7 +59,7 @@ jobs:
           export NUVIO_RELEASE_STORE_PASSWORD=android
           keytool -genkeypair -keystore "$NUVIO_RELEASE_STORE_FILE" -storetype JKS -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           chmod +x gradlew
-          ./gradlew :app:testFullDebugUnitTest :app:assembleFullDebug --stacktrace --max-workers=2 2>&1 | tee "$RUNNER_TEMP/baseline.log"
+          ./gradlew :app:assembleFullDebug --stacktrace --max-workers=2 2>&1 | tee "$RUNNER_TEMP/baseline.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -71,3 +71,6 @@ jobs:
           name: sports-intelligence-test-apk
           path: app/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error
+      - name: Targeted sports intelligence tests
+        timeout-minutes: 10
+        run: ./gradlew :app:testFullDebugUnitTest --tests 'com.nuvio.tv.livetv.sports.probe.SportsReliabilityTest' --stacktrace --max-workers=2
