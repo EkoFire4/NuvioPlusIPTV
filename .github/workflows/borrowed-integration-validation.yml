@@ -41,7 +41,8 @@ jobs:
           if [ -n "$NUVIO_BACKEND_URL" ] && [ -n "$NUVIO_BACKEND_KEY" ]; then
             printf 'NUVIO_SUPABASE_URL=%s\nNUVIO_SUPABASE_ANON_KEY=%s\n' "$NUVIO_BACKEND_URL" "$NUVIO_BACKEND_KEY" >> local.properties
           else
-            echo "::warning::Nuvio account configuration missing; account features not verified"
+            printf '%s\n' 'NUVIO_SUPABASE_URL=https://api.nuvio.tv' 'NUVIO_SUPABASE_ANON_KEY=sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN' >> local.properties
+            echo "Using officially published Nuvio Cloud client configuration; QR pairing requires validation"
           fi
           if [ -n "$TMDB_API_KEY" ]; then printf 'TMDB_API_KEY=%s\n' "$TMDB_API_KEY" >> local.properties; fi
           printf 'INTRODB_API_URL=https://api.introdb.app/\n' >> local.properties
