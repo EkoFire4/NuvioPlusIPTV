@@ -226,3 +226,19 @@ jobs:
         with:
           files: out/*.apk
           generate_release_notes: true
+
+      - name: Publish test release
+        # Google Drive needs a one-time connection (see the step above); this works regardless,
+        # so a test build is always reachable from a plain public download link.
+        if: ${{ inputs.test_build }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=$(ls out/Nuvio-IPTV-Test-*.apk | head -n 1)
+          tag="sports-test-$(date -u +%Y%m%d-%H%M)"
+          title="Sports test build ($(date -u +'%-d %b %H:%M') UTC)"
+          gh release create "$tag" "$apk" \
+            --repo "$GITHUB_REPOSITORY" --title "$title" --prerelease \
+            --notes "Automated test build from ${{ github.sha }} on \`${{ github.ref_name }}\`."
+          echo "::notice title=Published test release::$tag"
