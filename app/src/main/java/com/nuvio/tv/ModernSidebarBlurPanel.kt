@@ -282,8 +282,10 @@ private fun SidebarNavigationItem(
     val colors = NuvioTheme.colors
     val shape = RoundedCornerShape(NuvioRadii.tokens.full)
     val palette = NuvioTheme.palette
-    val accentColor = palette.secondary
+    val own = sidebarAccent(iconRes, icon)
+    val accentColor = own ?: palette.secondary
     val backgroundColorTarget = when {
+        own != null && isFocused -> own
         isFocused && selected -> accentColor.copy(alpha = 0.28f)
         isFocused -> Color.White.copy(alpha = 0.12f)
         selected -> accentColor.copy(alpha = 0.15f)
@@ -297,6 +299,8 @@ private fun SidebarNavigationItem(
     val backgroundColor = if (selected && !isFocused) backgroundColorTarget else animatedBackgroundColor
 
     val contentColorTarget = when {
+        own != null && isFocused -> SidebarAccentInk
+        own != null -> own
         selected -> accentColor
         isFocused -> colors.TextPrimary
         else -> colors.text.onOverlay
@@ -308,8 +312,10 @@ private fun SidebarNavigationItem(
     )
     val contentColor = if (selected && !isFocused) contentColorTarget else animatedContentColor
 
-    val iconBrush = if (selected) palette.accentBrush() else null
+    val iconBrush = if (selected && own == null) palette.accentBrush() else null
     val iconTintTarget = when {
+        own != null && isFocused -> SidebarAccentInk
+        own != null -> own
         selected -> Color.White
         isFocused -> colors.TextPrimary
         else -> colors.text.onOverlay
@@ -346,7 +352,10 @@ private fun SidebarNavigationItem(
         border = CardDefaults.border(
             border = androidx.tv.material3.Border.None,
             focusedBorder = androidx.tv.material3.Border(
-                border = androidx.compose.foundation.BorderStroke(NuvioStrokes.tokens.thin, Color.Transparent),
+                border = androidx.compose.foundation.BorderStroke(
+                    if (own != null) 2.dp else NuvioStrokes.tokens.thin,
+                    if (own != null) Color.White else Color.Transparent
+                ),
                 shape = shape
             )
         ),
