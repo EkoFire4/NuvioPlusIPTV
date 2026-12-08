@@ -353,23 +353,31 @@ class SportsRepository @Inject constructor(
         val playingLeagues = if (playingKey == null) emptySet() else _matches.value
             .filter { (_, list) -> list.any { it.channel.key == playingKey && it.sure } }
             .keys.mapNotNull { id -> events.value.firstOrNull { it.id == id && it.state == GameState.LIVE }?.leagueId }.toSet()
+        // Games whose start has passed but still read as not started: their scores are out of
+        // date. Looked up in everything on the page, as the old copy may be the week-ahead one.
+        val overdue = events.value
+            .filter { it.state == GameState.PRE && it.hasTime && it.startMs in (now - 3 * HOUR)..now }
+            .mapTo(HashSet()) { it.leagueId }
+        val urgent = overdue + data.filterValues { d -> d.events.any { it.state == GameState.LIVE } }.keys
         val due = activeLeagues(s, f).filter { l ->
             if (l.espnPath == null) return@filter false
             val d = data[l.id]
             val age = now - (d?.fetchedAt ?: 0L)
-            val live = d?.events?.any { it.state == GameState.LIVE || (it.state == GameState.PRE && it.startMs in (now - 15 * MINUTE)..(now + 10 * MINUTE)) } == true
+            val live = l.id in overdue ||
+                d?.events?.any { it.state == GameState.LIVE || (it.state == GameState.PRE && it.startMs in (now - 15 * MINUTE)..(now + 10 * MINUTE)) } == true
             val mine = isMine(l, f)
             when {
                 force -> age > 15_000
                 viewing -> age > (if (live) 30_000 else 5 * MINUTE)
                 l.id in playingLeagues && s.scoreOnInfoBar -> age > 60_000
                 mine && live -> age > (if (s.scoringAlerts) 45_000 else 90_000)
+                l.id in overdue -> age > 2 * MINUTE
                 mine -> age > 30 * MINUTE
                 // Not looking and not yours: only so the page isn't empty when it opens.
                 d == null -> SportsCatalog.shown(l, s) && age > 6 * HOUR
                 else -> false
             }
-        }
+        }.sortedByDescending { it.id in urgent } // live games first, not behind every other league
         if (due.isEmpty()) return
         _loading.value = true
         try {
@@ -398,7 +406,12 @@ class SportsRepository @Inject constructor(
                 }
             }
             val why = reasons.take(2).joinToString(", ")
-            _problem.value = if (failed.size >= due.size && due.isNotEmpty()) "Couldn't reach the scores service ($why). Showing what was saved." else null
+            val urgentFailed = due.filter { it.id in urgent && it.name in failed }.map { it.name }
+            _problem.value = when {
+                failed.size >= due.size -> "Couldn't reach the scores service ($why). Showing what was saved."
+                urgentFailed.isNotEmpty() -> "Live scores didn't arrive for ${urgentFailed.take(3).joinToString(", ")} ($why). Trying again."
+                else -> null
+            }
             if (failed.isNotEmpty()) {
                 val line = "Sports: couldn't get scores for ${failed.take(6).joinToString(", ")}${if (failed.size > 6) " and ${failed.size - 6} more" else ""} ($why)"
                 if (line != lastFailLine) { lastFailLine = line; LiveTvLoadReport.add(line) }
@@ -664,9 +677,18 @@ class SportsRepository @Inject constructor(
         // ESPN turns down a range of days ("20261019-20261021": HTTP 400, in every league), so
         // a day at a time (the ESPN check in nuvio-data showed it).
         var firstError: Throwable? = null
-        val singles = days.mapNotNull { d ->
-            runCatching { feeds.scoreboardDayRaw(l, d) }.onFailure { if (firstError == null) firstError = it }.getOrNull()
+        var todayError: Throwable? = null
+        val singles = days.mapIndexedNotNull { i, d ->
+            var r = runCatching { feeds.scoreboardDayRaw(l, d) }
+            // Today (the middle day) is the one with the live games: asked for twice.
+            if (i == 1 && r.isFailure) r = runCatching { feeds.scoreboardDayRaw(l, d) }
+            r.onFailure {
+                if (firstError == null) firstError = it
+                if (i == 1) todayError = it
+            }.getOrNull()
         }
+        // Yesterday and tomorrow without today isn't an update: it would drop today's games.
+        todayError?.let { if (singles.isNotEmpty()) throw it }
         if (singles.isNotEmpty()) return singles
         runCatching { feeds.scoreboardDefaultRaw(l) }.getOrNull()?.let { return listOf(it) }
         throw firstError ?: java.io.IOException("no answer")
