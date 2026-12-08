@@ -1125,8 +1125,8 @@ private fun GamePage(
     val away = ev.away
     val matchPage = sport == Sport.FOOTBALL && ev.espnId != null && home != null && away != null
     val centre = rememberMatchCentre(ev, matchPage && !settings.hideScores, viewModel)
-    // The Watch button sits on the big scoreline, which gives way to the small one beside video.
-    val watch = matches.firstOrNull()?.takeIf { matchPage && !videoOn && ev.state == GameState.LIVE }
+    // The Watch button sits on the big scoreline.
+    val watch = matches.firstOrNull()?.takeIf { matchPage && ev.state == GameState.LIVE }
     val watchFocus = remember(ev.id) { FocusRequester() }
     LaunchedEffect(ev.id) {
         delay(120)
@@ -1139,21 +1139,13 @@ private fun GamePage(
         }
     }
 
-    // The Watch button goes when the video window opens: keep the remote on that channel's row.
-    LaunchedEffect(videoOn) {
-        if (matchPage && videoOn && matches.isNotEmpty()) {
-            delay(150)
-            runCatching { first.requestFocus() }
-        }
-    }
-
     val top: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
             LiveText("‹  Sports", color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold)
             Spacer(Modifier.width(10.dp))
             LiveText(listOfNotNull(league?.name, ev.subtitle?.takeIf { sides.size == 2 }).joinToString(" · "), color = SportsLook.Dim, size = 12.sp)
         }
-        if (matchPage && !videoOn && home != null && away != null) {
+        if (matchPage && home != null && away != null) {
             val button: (@Composable () -> Unit)? = if (watch == null) null else {
                 {
                     SportsAction(
@@ -1172,7 +1164,7 @@ private fun GamePage(
         SectionHeader("WATCH ON YOUR CHANNELS")
         when {
             matches.isNotEmpty() -> LazyColumn(
-                Modifier.heightIn(max = if (matchPage && !videoOn) 140.dp else 200.dp).keepFocusWhileHeld(horizontal = false),
+                Modifier.heightIn(max = if (matchPage) 140.dp else 200.dp).keepFocusWhileHeld(horizontal = false),
                 verticalArrangement = Arrangement.spacedBy(7.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
             ) {
@@ -1256,8 +1248,7 @@ private fun GamePage(
         }
     }
     val details: @Composable () -> Unit = {
-        // Beside video there isn't room for it, so the usual short list stays.
-        if (centre != null && !videoOn && !settings.hideScores && home != null && away != null &&
+        if (centre != null && !settings.hideScores && home != null && away != null &&
             (centre.events.isNotEmpty() || centre.stats.isNotEmpty())
         ) MatchDetails(centre, home, away, use24h)
         else Column(Modifier.fillMaxWidth()) {
@@ -1314,7 +1305,22 @@ private fun GamePage(
         }
     }
 
-    if (videoOn) {
+    if (matchPage) {
+        // The match centre keeps its big scoreline with the video window on or off. The window
+        // takes the timeline's place only once something is playing in it.
+        Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 36.dp, top = 20.dp)) {
+            top()
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth()) {
+                Column(Modifier.width(LIST_WIDTH)) { channels() }
+                Spacer(Modifier.width(24.dp))
+                Column(Modifier.weight(1f).padding(top = 12.dp)) {
+                    if (videoOn && playingKey != null) videoSlot(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    else details()
+                }
+            }
+        }
+    } else if (videoOn) {
         Row(Modifier.fillMaxSize().padding(start = 56.dp, end = 28.dp, top = 20.dp)) {
             Column(Modifier.width(LIST_WIDTH).fillMaxHeight()) {
                 top()
