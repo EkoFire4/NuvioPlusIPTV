@@ -658,13 +658,13 @@ internal fun FilterIcon(icon: String, label: String, selected: Boolean, modifier
 
 /** A section's heading: "● LIVE NOW", "COMING UP", with the count on the right. */
 @Composable
-internal fun SectionHeader(title: String, live: Boolean = false, count: Int? = null, modifier: Modifier = Modifier) {
+internal fun SectionHeader(title: String, live: Boolean = false, count: Int? = null, modifier: Modifier = Modifier, color: Color? = null) {
     Row(modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (live) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(SportsLook.Live))
             Spacer(Modifier.width(7.dp))
         }
-        LiveText(title, color = if (live) Color.White else Color(0xFFC9CCD6), size = 11.sp, weight = FontWeight.Black)
+        LiveText(title, color = color ?: if (live) Color.White else Color(0xFFC9CCD6), size = 11.sp, weight = FontWeight.Black)
         Spacer(Modifier.weight(1f))
         count?.let { LiveText(if (it == 1) "1 game" else "$it games", color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Bold) }
     }

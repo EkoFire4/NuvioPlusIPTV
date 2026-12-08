@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,6 +91,7 @@ private fun NetworkMark(network: SportsNetwork, channel: LiveChannel?, size: Dp)
 private fun TabCard(
     title: String,
     line: String,
+    accent: Color,
     modifier: Modifier = Modifier,
     mark: (@Composable () -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
@@ -100,7 +102,7 @@ private fun TabCard(
         modifier
             .fillMaxWidth()
             .height(76.dp)
-            .sportsFrame(focused, false, NuvioTheme.colors.Secondary, radius = 14.dp)
+            .sportsFrame(focused, false, accent, radius = 14.dp, background = accent.copy(alpha = 0.16f).compositeOver(SportsLook.Card))
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -111,6 +113,8 @@ private fun TabCard(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(Modifier.width(4.dp).height(44.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+        Spacer(Modifier.width(10.dp))
         if (mark != null) {
             mark()
             Spacer(Modifier.width(10.dp))
@@ -155,6 +159,7 @@ internal fun CompetitionsPage(
             TabCard(
                 title = (if (league.id in follows.leagues) "★ " else "") + league.name,
                 line = status,
+                accent = SportsLook.CompsTeal,
                 modifier = if (league.id == leagues.firstOrNull()?.id) Modifier.focusRequester(first) else Modifier,
                 mark = { LeagueMark(league, 30.dp) },
                 onLongClick = { onFollow(league) },
@@ -170,7 +175,8 @@ internal fun NetworksPage(
     channels: List<LiveChannel>,
     first: FocusRequester,
     modifier: Modifier,
-    onPlay: (LiveChannel) -> Unit
+    requesterFor: (String) -> FocusRequester,
+    onPlay: (SportsNetwork, LiveChannel) -> Unit
 ) {
     val found by produceState<Map<String, List<LiveChannel>>?>(null, channels) {
         value = withContext(Dispatchers.Default) { networkChannels(SPORTS_NETWORKS, channels) }
@@ -184,7 +190,7 @@ internal fun NetworksPage(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         SPORTS_NETWORKS.groupBy { it.region }.forEach { (region, networks) ->
-            item(key = region, span = { GridItemSpan(maxLineSpan) }) { SectionHeader(region.uppercase()) }
+            item(key = region, span = { GridItemSpan(maxLineSpan) }) { SectionHeader(region.uppercase(), color = SportsLook.NetsBlue) }
             items(networks, key = { it.name }) { network ->
                 val mine = found?.get(network.name).orEmpty()
                 TabCard(
@@ -195,11 +201,13 @@ internal fun NetworksPage(
                         mine.size == 1 -> mine.first().name
                         else -> "${mine.size} channels"
                     },
-                    modifier = if (network == SPORTS_NETWORKS.first()) Modifier.focusRequester(first) else Modifier,
+                    accent = SportsLook.NetsBlue,
+                    modifier = (if (network == SPORTS_NETWORKS.first()) Modifier.focusRequester(first) else Modifier)
+                        .focusRequester(requesterFor(NETWORK_RETURN + network.name)),
                     mark = { NetworkMark(network, mine.firstOrNull(), 30.dp) },
                     onClick = {
                         when {
-                            mine.size == 1 -> onPlay(mine.first())
+                            mine.size == 1 -> onPlay(network, mine.first())
                             mine.size > 1 -> choosing = network
                         }
                     }
@@ -221,7 +229,7 @@ internal fun NetworksPage(
                         detail = channel.sourceName
                     ) {
                         choosing = null
-                        onPlay(channel)
+                        onPlay(network, channel)
                     }
                 }
             }
@@ -275,8 +283,8 @@ internal fun TablesPage(
 @Composable
 private fun TableHeading(table: LeagueTable) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        LiveText(table.name, color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Black, modifier = Modifier.weight(1f))
-        table.columns.forEach { LiveText(it, color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Black, modifier = Modifier.width(52.dp), align = TextAlign.End) }
+        LiveText(table.name, color = SportsLook.TablesViolet, size = 11.sp, weight = FontWeight.Black, modifier = Modifier.weight(1f))
+        table.columns.forEach { LiveText(it, color = SportsLook.TablesViolet, size = 11.sp, weight = FontWeight.Black, modifier = Modifier.width(52.dp), align = TextAlign.End) }
     }
 }
 

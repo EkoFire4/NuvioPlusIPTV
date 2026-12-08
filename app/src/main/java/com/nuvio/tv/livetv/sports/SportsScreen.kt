@@ -126,6 +126,8 @@ private const val CHIP_ALL = "all"
 private const val CHIP_COMPS = "comps"
 private const val CHIP_NETS = "nets"
 private const val CHIP_TABLES = "tables"
+/** Marks a return from a League Networks channel, so the highlight goes back to that network. */
+internal const val NETWORK_RETURN = "network:"
 /** A league from the top bar: "lg:" + its id. */
 private const val CHIP_LEAGUE = "lg:"
 /** A sport you follow: My Teams' rows for that sport only ("sp:" + the sport's name). */
@@ -348,7 +350,9 @@ fun SportsScreen(
                 onOpen = { ev -> openId = ev.id },
                 onQuickWatch = ::quickWatch,
                 onPick = { picker = true },
-                onPlayChannel = { channel ->
+                onPlayChannel = { network, channel ->
+                    // Back from full screen returns to League Networks, not the Live TV guide.
+                    SportsLaunch.openedFromSports(NETWORK_RETURN + network.name)
                     viewModel.watch(ChannelMatch(channel, 100, "League network", null, null, false))
                     onOpenLive()
                 }
@@ -455,7 +459,7 @@ private fun SportsHub(
     onOpen: (SportsEvent) -> Unit,
     onQuickWatch: (SportsEvent) -> Unit,
     onPick: () -> Unit,
-    onPlayChannel: (LiveChannel) -> Unit
+    onPlayChannel: (SportsNetwork, LiveChannel) -> Unit
 ) {
     // Back opens the side menu first, like the guide and On Demand (it used to go straight to
     // Home). With the menu open, Back is left to the app. A game page, Pick Your Teams and the
@@ -707,7 +711,7 @@ private fun SportsHub(
                         onOpen = { pickChip(CHIP_LEAGUE + it.id) },
                         onFollow = { viewModel.repo.toggleLeague(it.id) }
                     )
-                    CHIP_NETS -> NetworksPage(remember(hasChannels) { viewModel.repo.channelsForPicker() }, firstContent, body, onPlayChannel)
+                    CHIP_NETS -> NetworksPage(remember(hasChannels) { viewModel.repo.channelsForPicker() }, firstContent, body, requesterFor, onPlayChannel)
                     else -> TablesPage(
                         remember(leagues) {
                             leagues.filter { it.espnPath != null && it.kind == LeagueKind.TEAMS && !it.schoolNames && !it.id.endsWith("_cup") && !it.id.endsWith(".fa") }
