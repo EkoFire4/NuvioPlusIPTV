@@ -196,7 +196,7 @@ internal class SportsMatcher(private val db: EpgDatabase) {
                     )
                 }
             if (list.isEmpty()) continue
-            out[eventId] = sortMatches(list, input.settings.bestChannelFirst).take(8)
+            out[eventId] = sortMatches(list, input.settings.bestChannelFirst, input.settings.language).take(40)
         }
         val summary = "Sports: ${wanted.size} games and events in the next day or so · channels found for ${out.size} " +
             "(guide $byGuide, channel names $byName, networks $byNetwork)"
@@ -532,7 +532,39 @@ internal class SportsMatcher(private val db: EpgDatabase) {
             "4K" -> 4; "FHD" -> 3; "HD" -> 2; "SD" -> 1; else -> 2
         }
 
-        fun sortMatches(list: List<ChannelMatch>, bestFirst: Boolean): List<ChannelMatch> {
+        private val LANGUAGE_WORDS: Map<String, List<String>> = mapOf(
+            "en" to listOf("uk", "gb", "usa", "us", "ie", "ca", "au", "nz", "za", "eng", "english", "en", "britain", "ireland"),
+            "de" to listOf("de", "deu", "ger", "german", "deutsch", "at", "ch", "dazn de"),
+            "fr" to listOf("fr", "fra", "french", "francais", "be fr"),
+            "es" to listOf("es", "esp", "spanish", "espanol", "mx", "latino", "latam"),
+            "it" to listOf("it", "ita", "italian", "italiano"),
+            "nl" to listOf("nl", "dutch", "nederland", "be nl", "viaplay nl", "ziggo"),
+            "pt" to listOf("pt", "por", "portuguese", "br", "brasil", "brazil"),
+            "tr" to listOf("tr", "turkish", "turkiye", "turkey"),
+            "ar" to listOf("ar", "arabic", "mena", "bein ar", "ksa", "uae"),
+            "pl" to listOf("pl", "polish", "polska")
+        )
+
+        /** The language a channel is probably in, from its name and group; null when nothing says. */
+        fun channelLanguage(ch: LiveChannel): String? {
+            val text = norm(ch.group + " " + ch.name)
+            var best: String? = null
+            for ((lang, words) in LANGUAGE_WORDS) if (words.any { hasWord(text, it) }) {
+                // A name that mentions two languages is unclear.
+                if (best != null && best != lang) return null
+                best = lang
+            }
+            return best
+        }
+
+        /** 2 = in your language, 1 = nothing says, 0 = in another one. */
+        private fun languageRank(ch: LiveChannel, want: String): Int {
+            if (want.isBlank()) return 1
+            val l = channelLanguage(ch) ?: return 1
+            return if (l == want) 2 else 0
+        }
+
+        fun sortMatches(list: List<ChannelMatch>, bestFirst: Boolean, language: String = ""): List<ChannelMatch> {
             fun band(score: Int) = when {
                 score >= 150 -> 3
                 score >= 80 -> 2
@@ -541,10 +573,11 @@ internal class SportsMatcher(private val db: EpgDatabase) {
             }
             return if (bestFirst) list.sortedWith(
                 compareByDescending<ChannelMatch> { band(it.score) }
+                    .thenByDescending { languageRank(it.channel, language) }
                     .thenByDescending { qualityRank(it.quality) }
                     .thenByDescending { it.score }
                     .thenBy { it.channel.name.length }
-            ) else list.sortedWith(compareByDescending<ChannelMatch> { it.score }.thenBy { it.channel.number })
+            ) else list.sortedWith(compareByDescending<ChannelMatch> { it.score }.thenByDescending { languageRank(it.channel, language) }.thenBy { it.channel.number })
         }
     }
 }

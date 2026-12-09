@@ -1135,6 +1135,13 @@ private fun GamePage(
         }
         ScoreboardStrip(ev, settings.hideScores, now, use24h, height = if (sides.size == 2) 124.dp else 100.dp, big = true)
     }
+    // Look at which of these links answer; the ones that don't go to the bottom (still listed).
+    val linkStatus by viewModel.repo.linkStatus.collectAsStateWithLifecycle()
+    LaunchedEffect(ev.id, matches.map { it.channel.key }) {
+        delay(600)
+        viewModel.repo.checkLinks(matches.map { it.channel }, playingKey)
+    }
+    val shownMatches = remember(matches, linkStatus) { matches.sortedBy { linkStatus[it.channel.key] == false } }
     val channels: @Composable () -> Unit = {
         SectionHeader("WATCH ON YOUR CHANNELS")
         when {
@@ -1143,8 +1150,9 @@ private fun GamePage(
                 verticalArrangement = Arrangement.spacedBy(7.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
             ) {
-                itemsIndexed(matches, key = { _, m -> m.channel.key }) { i, m ->
+                itemsIndexed(shownMatches, key = { _, m -> m.channel.key }) { i, m ->
                     SportsChannelRow(
+                        dead = linkStatus[m.channel.key] == false,
                         m = m,
                         finished = ev.state == GameState.POST,
                         playing = videoOn && playingKey == m.channel.key,

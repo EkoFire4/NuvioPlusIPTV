@@ -59,6 +59,11 @@ class SportsRepository @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val feeds = SportsFeeds()
     private val matcher = SportsMatcher(guideDb)
+    private val linkCheck = SportsLinkCheck()
+
+    /** Channel key -> whether its link answered (see [SportsLinkCheck]); missing = not looked at. */
+    val linkStatus = linkCheck.status
+    fun checkLinks(channels: List<com.nuvio.tv.livetv.model.LiveChannel>, playingKey: String?) = linkCheck.check(channels, playingKey)
 
     /** The built-in guesses, with your own file's leagues (if any) overriding them. */
     private val broadcastRules = MutableStateFlow(DEFAULT_BROADCAST_RULES)
@@ -817,7 +822,7 @@ class SportsRepository @Inject constructor(
         val trigger = combine(
             events.map { list -> list.filter { it.source != EventSource.GUIDE }.map { "${it.id}@${it.startMs}:${it.broadcasts.size}" } }.distinctUntilChanged(),
             channelStore.displayChannels.map { it.size to it.firstOrNull()?.key }.distinctUntilChanged(),
-            settings.map { listOf(it.networkChannels, it.eventChannels, it.blocked, it.bestChannelFirst, it.hiddenLeagues, it.region) }.distinctUntilChanged(),
+            settings.map { listOf(it.networkChannels, it.eventChannels, it.blocked, it.bestChannelFirst, it.hiddenLeagues, it.region, it.language) }.distinctUntilChanged(),
             follows.map { it.words to it.leagues }.distinctUntilChanged(),
             liveRepo.status.map { it.loading }.distinctUntilChanged()
         ) { a, b, c, d, e -> listOf(a, b, c, d, e) }

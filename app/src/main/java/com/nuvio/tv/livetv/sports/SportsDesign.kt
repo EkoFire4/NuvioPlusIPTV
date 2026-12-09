@@ -816,6 +816,8 @@ internal fun SportsChannelRow(
     /** The event's start: a channel airing it at another time shows its own time. */
     eventStartMs: Long? = null,
     use24h: Boolean = false,
+    /** Its link didn't answer when checked (still listed: it may work). */
+    dead: Boolean = false,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -868,6 +870,10 @@ internal fun SportsChannelRow(
                 LiveText(line, color = sub, size = 10.sp, maxLines = 1)
             }
             Spacer(Modifier.width(8.dp))
+            if (dead && !playing) {
+                SportsBadge("NO RESPONSE", Color(0xFF5A1D1D), Color(0xFFFFB4B4))
+                Spacer(Modifier.width(6.dp))
+            }
             when {
                 playing -> SportsBadge("▶ PLAYING", accent, NuvioTheme.colors.OnSecondary)
                 m.sure -> SportsBadge("CONFIRMED", if (focused) SportsLook.Ink else Color.White, if (focused) Color.White else Color.Black)
