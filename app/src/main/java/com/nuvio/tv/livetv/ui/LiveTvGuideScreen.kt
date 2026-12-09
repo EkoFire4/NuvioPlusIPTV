@@ -936,6 +936,7 @@ fun LiveTvGuideScreen(
         ) {
             // ---------------------------------------------------------------- header
             GuideHeader(
+                score = rememberGuideScore(viewModel, headerChannel, headerBlock?.program, now),
                 channel = headerChannel,
                 block = headerBlock,
                 poster = headerPoster,
@@ -1379,18 +1380,29 @@ fun LiveTvGuideScreen(
                                         val x = maxWidth * ((now - windowStart) / guideWindowMs(settings).toFloat())
                                         Box(
                                             modifier = Modifier
+                                                .offset(x = x - 4.dp)
+                                                .width(10.dp)
+                                                .fillMaxHeight()
+                                                .background(
+                                                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                                        listOf(Color.Transparent, LIVE_RED.copy(alpha = 0.35f), Color.Transparent)
+                                                    )
+                                                )
+                                        )
+                                        Box(
+                                            modifier = Modifier
                                                 .offset(x = x)
                                                 .width(2.dp)
                                                 .fillMaxHeight()
                                                 .clip(RoundedCornerShape(1.dp))
-                                                .background(NuvioTheme.colors.Secondary.copy(alpha = 0.9f))
+                                                .background(LIVE_RED)
                                         )
                                         Box(
                                             modifier = Modifier
                                                 .offset(x = x - 4.dp)
                                                 .size(10.dp)
                                                 .clip(RoundedCornerShape(50))
-                                                .background(NuvioTheme.colors.Secondary)
+                                                .background(LIVE_RED)
                                         )
                                     }
                                 }
@@ -1983,6 +1995,8 @@ private fun GuideHeader(
     playbackError: String?,
     catchupTitle: String?,
     status: String?,
+    /** A live game on the highlighted channel: its score replaces the show's title. */
+    score: GuideScore? = null,
     /** The preview took over the picture (the player checks the picture actually starts). */
     onSurfaceAttached: () -> Unit = {},
     /** Where the preview window is on screen (null when it isn't shown). */
@@ -2060,7 +2074,7 @@ private fun GuideHeader(
                         // On now (red LIVE tag) and catch-up, as tags beside the channel.
                         if (block != null && now in block.startMs until block.stopMs) {
                             Spacer(Modifier.width(10.dp))
-                            LiveTag("LIVE", LIVE_RED, Color.White)
+                            LiveTag(score?.status?.let { "LIVE  $it" } ?: "LIVE", LIVE_RED, Color.White)
                         }
                         if (channel.catchup != null) {
                             Spacer(Modifier.width(6.dp))
@@ -2072,7 +2086,7 @@ private fun GuideHeader(
                 }
                 val p = rememberShowDetails(channel.key, block?.program)
                 LiveText(
-                    text = p?.title?.let { titleMarks(it).title } ?: channel.name,
+                    text = score?.title ?: p?.title?.let { titleMarks(it).title } ?: channel.name,
                     modifier = Modifier.fillMaxWidth(),
                     size = if (small) 22.sp else 28.sp,
                     weight = FontWeight.ExtraBold,
@@ -2082,6 +2096,8 @@ private fun GuideHeader(
                 Spacer(Modifier.height(if (small) 2.dp else 4.dp))
                 if (block != null) {
                     val meta = buildList {
+                        // The small panel has no LIVE tag, so the match clock goes here.
+                        if (small) score?.status?.let { add(it) }
                         add(formatDayClock(block.startMs, now, settings.use24HourClock) + " – " + formatClock(block.stopMs, settings.use24HourClock))
                         if (now in block.startMs until block.stopMs) add(minutesLeftLabel(block.stopMs, now))
                         p?.episode?.takeIf { settings.showEpisodeNumbers }?.let { add(it) }
@@ -2430,7 +2446,14 @@ private fun GuideRow(
                 ProgramBlock(
                     title = marks.title,
                     // "Show times in the guide": start and end under the title.
-                    subtitle = if (settings.showProgramTimes && w > 64.dp) formatRange(p.startMs, p.stopMs, settings.use24HourClock) else null,
+                    // What's on now also says how long is left, where the row has room for it.
+                    subtitle = when {
+                        live && settings.showProgramTimes && w > 220.dp ->
+                            formatRange(p.startMs, p.stopMs, settings.use24HourClock) + "  ·  " + minutesLeftLabel(p.stopMs, now)
+                        live && w > 110.dp && rowHeight >= 52.dp -> minutesLeftLabel(p.stopMs, now)
+                        settings.showProgramTimes && w > 64.dp -> formatRange(p.startMs, p.stopMs, settings.use24HourClock)
+                        else -> null
+                    },
                     x = x, width = w,
                     colors = colors,
                     focused = isFocused,
@@ -2518,8 +2541,20 @@ private fun ProgramBlock(
             .padding(horizontal = 3.dp)
             .clip(shape)
             .background(colors.background)
-            .border(2.dp, colors.border, shape)
+            .border(if (focused) 3.dp else 2.dp, colors.border, shape)
     ) {
+        // The part of the show already gone, shaded, so what's on now fills up as you watch.
+        progress?.let {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(it)
+                    .background(
+                        if (focused) colors.text.copy(alpha = 0.10f)
+                        else NuvioTheme.colors.Secondary.copy(alpha = 0.14f)
+                    )
+            )
+        }
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
             verticalArrangement = Arrangement.Center

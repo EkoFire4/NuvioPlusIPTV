@@ -82,8 +82,15 @@ class LiveTvViewModel @Inject constructor(
     layoutPrefs: com.nuvio.tv.data.local.LayoutPreferenceDataStore,
     driveSync: com.nuvio.tv.livetv.sync.LiveTvDriveSync,
     val recorder: com.nuvio.tv.livetv.record.LiveTvRecorder,
-    val scheduler: com.nuvio.tv.livetv.record.LiveTvRecordingScheduler
+    val scheduler: com.nuvio.tv.livetv.record.LiveTvRecordingScheduler,
+    private val sports: com.nuvio.tv.livetv.sports.SportsRepository
 ) : ViewModel() {
+
+    // Live scores in the guide's info panel.
+    val sportsEvents = sports.events
+    val sportsMatches = sports.matches
+    val sportsSettings = sports.settings
+    fun setSportsViewing(on: Boolean) = sports.setViewing(on)
 
     init {
         // Google Drive sync (if connected): pick up a newer setup from another TV.
