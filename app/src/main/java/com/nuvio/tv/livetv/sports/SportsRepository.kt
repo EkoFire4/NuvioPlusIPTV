@@ -834,7 +834,8 @@ class SportsRepository @Inject constructor(
                 if (foreground.value && System.currentTimeMillis() - lastRun > 10 * MINUTE) matchKick.value++
             }
         }
-        combine(trigger, matchKick) { t, k -> t to k }.debounce(1_500).collect {
+        // Nothing matched yet (just opened): don't wait around, cards are empty until this runs.
+        combine(trigger, matchKick) { t, k -> t to k }.debounce { if (_matches.value.isEmpty()) 300L else 1_500L }.collect {
             if (!foreground.value && viewers.value == 0) return@collect
             if (!settings.value.showInSidebar && viewers.value == 0) return@collect
             if (liveRepo.status.value.loading && !liveRepo.status.value.quiet && _matches.value.isNotEmpty()) return@collect
@@ -863,6 +864,21 @@ class SportsRepository @Inject constructor(
             val s = settings.value
             val f = follows.value
             refreshBroadcastRulesIfNeeded(s.broadcastRulesUrl)
+            // First run since opening: match the games on now or soon first (these fill the big cards),
+            // so they show their channels while the rest of the week is still being worked out.
+            if (_matches.value.isEmpty()) {
+                val all = events.value
+                val soon = all.filter { it.state == GameState.LIVE || it.startMs in (now - 3 * 60 * MINUTE)..(now + 12 * 60 * MINUTE) }.take(40)
+                if (soon.isNotEmpty() && soon.size < all.size) {
+                    val quick = matcher.match(
+                        SportsMatcher.Input(
+                            events = soon, channels = channels, quality = user.channelQuality, shiftMs = shift,
+                            settings = s, now = now, broadcastRules = broadcastRules.value
+                        )
+                    )
+                    _matches.value = SportsAddonChannels.decorate(quick.matches, soon, addonCandidates, s.blocked)
+                }
+            }
             // Sports ESPN doesn't cover, and names you follow, from the guide: yesterday to tomorrow.
             val guideLeagues = activeLeagues(s, f).filter { it.guideOnly }
             val keys = channels.associateBy { it.key }
