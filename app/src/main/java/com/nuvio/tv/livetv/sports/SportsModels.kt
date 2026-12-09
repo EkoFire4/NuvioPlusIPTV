@@ -346,7 +346,9 @@ data class SportsFollows(
                 }.orEmpty()
                 SportsFollows(
                     teams = teams,
-                    leagues = emptySet(),
+                    // Kept as saved: loading used to empty this list, so a followed league's games
+                    // never counted as yours and the Follow button never changed.
+                    leagues = o.optJSONArray("leagues").strings().toSet(),
                     words = o.optJSONArray("words").strings(),
                     reminders = reminders,
                     setUp = o.optBoolean("setUp", false),
