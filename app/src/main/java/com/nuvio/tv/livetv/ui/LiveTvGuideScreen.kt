@@ -1385,7 +1385,7 @@ fun LiveTvGuideScreen(
                                                 .fillMaxHeight()
                                                 .background(
                                                     androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                                        listOf(Color.Transparent, LIVE_RED.copy(alpha = 0.35f), Color.Transparent)
+                                                        listOf(Color.Transparent, LIVE_RED.copy(alpha = 0.55f), Color.Transparent)
                                                     )
                                                 )
                                         )
@@ -2448,9 +2448,6 @@ private fun GuideRow(
                     // "Show times in the guide": start and end under the title.
                     // What's on now also says how long is left, where the row has room for it.
                     subtitle = when {
-                        live && settings.showProgramTimes && w > 220.dp ->
-                            formatRange(p.startMs, p.stopMs, settings.use24HourClock) + "  ·  " + minutesLeftLabel(p.stopMs, now)
-                        live && w > 110.dp && rowHeight >= 52.dp -> minutesLeftLabel(p.stopMs, now)
                         settings.showProgramTimes && w > 64.dp -> formatRange(p.startMs, p.stopMs, settings.use24HourClock)
                         else -> null
                     },
@@ -2458,6 +2455,7 @@ private fun GuideRow(
                     colors = colors,
                     focused = isFocused,
                     progress = if (live) p.progress(now) else null,
+                    timeLeft = if (live) minutesLeftLabel(p.stopMs, now) else null,
                     continuesLeft = p.startMs < windowStart,
                     liveTag = marks.live && !past,
                     newTag = marks.isNew,
@@ -2530,7 +2528,9 @@ private fun ProgramBlock(
     /** Already shown, and the channel has catch-up: a replay symbol. */
     catchup: Boolean = false,
     /** Being recorded: a red dot before the title. */
-    recording: Boolean = false
+    recording: Boolean = false,
+    /** What's on now: time left, at the end of the title line. */
+    timeLeft: String? = null
 ) {
     val shape = RoundedCornerShape(liveCorner())
     Box(
@@ -2550,8 +2550,8 @@ private fun ProgramBlock(
                     .fillMaxHeight()
                     .fillMaxWidth(it)
                     .background(
-                        if (focused) colors.text.copy(alpha = 0.10f)
-                        else NuvioTheme.colors.Secondary.copy(alpha = 0.14f)
+                        if (focused) colors.text.copy(alpha = 0.18f)
+                        else NuvioTheme.colors.Secondary.copy(alpha = 0.30f)
                     )
             )
         }
@@ -2586,6 +2586,10 @@ private fun ProgramBlock(
                         Spacer(Modifier.width(6.dp))
                         LiveTag("NEW", NuvioTheme.colors.Secondary, NuvioTheme.colors.OnSecondary)
                     }
+                }
+                if (timeLeft != null && width > 200.dp) {
+                    Spacer(Modifier.width(8.dp))
+                    LiveText(timeLeft, color = colors.text.copy(alpha = 0.75f), size = gsp(12f), maxLines = 1)
                 }
                 if (reminder && width > 60.dp) {
                     Spacer(Modifier.width(6.dp))
