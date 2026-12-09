@@ -679,6 +679,12 @@ fun LiveTvSettingsContent(
                         { update { it.copy(stripeMissingGuide = !it.stripeMissingGuide) } }
                     )
                     SettingsToggleRow(
+                        "Modern Guide Look",
+                        "Softer, rounder show cells and a lifted highlight. Turn off for the classic look.",
+                        s.modernGuide,
+                        { update { it.copy(modernGuide = !it.modernGuide) } }
+                    )
+                    SettingsToggleRow(
                         "Show the \"Now\" Line",
                         "The line that marks the current time across the guide",
                         s.showNowLine,

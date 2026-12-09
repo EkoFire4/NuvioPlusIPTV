@@ -69,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.translate
@@ -2444,6 +2445,7 @@ private fun GuideRow(
                 )
                 val marks = titleMarks(p.title)
                 ProgramBlock(
+                    modern = settings.modernGuide,
                     title = marks.title,
                     // "Show times in the guide": start and end under the title.
                     // What's on now also says how long is left, where the row has room for it.
@@ -2471,6 +2473,7 @@ private fun GuideRow(
                 val x = xOf(focusedBlock.startMs)
                 val w = (xOf(focusedBlock.stopMs) - x).coerceAtLeast(2.dp)
                 ProgramBlock(
+                    modern = settings.modernGuide,
                     title = if (settings.stripeMissingGuide) "No information" else channel.name, subtitle = null, x = x, width = w,
                     colors = liveCellColors(focused = true, idle = guideSurface()),
                     focused = true, progress = null, continuesLeft = false
@@ -2530,18 +2533,22 @@ private fun ProgramBlock(
     /** Being recorded: a red dot before the title. */
     recording: Boolean = false,
     /** What's on now: time left, at the end of the title line. */
-    timeLeft: String? = null
+    timeLeft: String? = null,
+    /** The softer look: rounder cells, a lifted highlight with a bright ring. */
+    modern: Boolean = false
 ) {
-    val shape = RoundedCornerShape(liveCorner())
+    val shape = RoundedCornerShape(if (modern) 12.dp else liveCorner())
+    val ringColor = if (modern && LocalLiveSolidHighlight.current.not()) Color(0xFFF2F4F8) else colors.border
     Box(
         modifier = Modifier
             .offset(x = x)
             .width(width)
             .fillMaxHeight()
-            .padding(horizontal = 3.dp)
+            .padding(horizontal = if (modern) 4.dp else 3.dp)
+            .then(if (modern && focused) Modifier.shadow(10.dp, shape) else Modifier)
             .clip(shape)
             .background(colors.background)
-            .border(if (focused) 3.dp else 2.dp, colors.border, shape)
+            .border(if (focused) 3.dp else if (modern) 0.dp else 2.dp, ringColor, shape)
     ) {
         // The part of the show already gone, shaded, so what's on now fills up as you watch.
         progress?.let {
