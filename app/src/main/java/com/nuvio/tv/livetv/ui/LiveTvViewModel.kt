@@ -90,6 +90,7 @@ class LiveTvViewModel @Inject constructor(
     val sportsEvents = sports.events
     val sportsMatches = sports.matches
     val sportsSettings = sports.settings
+    val sportsFollows = sports.follows
     fun setSportsViewing(on: Boolean) = sports.setViewing(on)
 
     init {

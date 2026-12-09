@@ -270,6 +270,7 @@ fun LiveTvGuideScreen(
 
     val gridFocus = remember { FocusRequester() }
     val groupsFocus = remember { FocusRequester() }
+    val quickFocus = remember { FocusRequester() }
     val contentFocus = LocalContentFocusRequester.current
 
     var column by remember { mutableStateOf(GuideColumn.CHANNEL) }
@@ -956,6 +957,45 @@ fun LiveTvGuideScreen(
                 status = status.message.takeIf { status.loading }
             )
 
+            // ---------------------------------------------------------------- chips + Now on (modern guide)
+            if (settings.modernGuide) {
+                val sportsEv by viewModel.sportsEvents.collectAsStateWithLifecycle()
+                val sportsMt by viewModel.sportsMatches.collectAsStateWithLifecycle()
+                val sportsFl by viewModel.sportsFollows.collectAsStateWithLifecycle()
+                val sportsSt by viewModel.sportsSettings.collectAsStateWithLifecycle()
+                val chips = remember(ui.groups) { guideChips(ui.groups) }
+                val allCards = remember(now / 30_000L, sportsEv, sportsMt, sportsFl, sportsSt.hideScores) {
+                    nowOnCards(now, sportsEv, sportsMt, sportsFl, sportsSt.hideScores, settings.use24HourClock)
+                }
+                val cards = if (settings.smallHeader) emptyList() else allCards
+                val liveShown = cards.any { it.live }
+                LaunchedEffect(liveShown) {
+                    if (!liveShown) return@LaunchedEffect
+                    delay(1_500)
+                    viewModel.setSportsViewing(true)
+                    try { kotlinx.coroutines.awaitCancellation() } finally { viewModel.setSportsViewing(false) }
+                }
+                GuideQuickBar(
+                    chips = chips,
+                    selectedGroupId = ui.selectedGroupId,
+                    cards = cards,
+                    now = now,
+                    use24Hour = settings.use24HourClock,
+                    firstFocus = quickFocus,
+                    onChip = { chip ->
+                        if (chip.groupId != ui.selectedGroupId) { viewModel.selectGroup(chip.groupId); row = 0 }
+                        resetToNow()
+                        scope.launch { delay(60); runCatching { gridFocus.requestFocus() } }
+                    },
+                    onJump = {
+                        resetToNow()
+                        scope.launch { delay(60); runCatching { gridFocus.requestFocus() } }
+                    },
+                    onCard = { c -> playChannel(c.channel) },
+                    onDown = { runCatching { gridFocus.requestFocus() } }
+                )
+            }
+
             // ---------------------------------------------------------------- groups + guide
             Row(
                 modifier = Modifier
@@ -1295,7 +1335,12 @@ fun LiveTvGuideScreen(
                                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                 val code = event.nativeKeyEvent.keyCode
                                 when {
-                                    event.key == Key.DirectionUp -> { moveRow(-1); true }
+                                    event.key == Key.DirectionUp -> {
+                                        // Modern guide: Up from the first row goes to the chips and Now on strip.
+                                        if (settings.modernGuide && row == 0) {
+                                            runCatching { quickFocus.requestFocus() }.isSuccess
+                                        } else { moveRow(-1); true }
+                                    }
                                     event.key == Key.DirectionDown -> { moveRow(1); true }
                                     event.key == Key.PageUp || event.key == Key.ChannelUp -> { moveRow(-8); true }
                                     event.key == Key.PageDown || event.key == Key.ChannelDown -> { moveRow(8); true }
