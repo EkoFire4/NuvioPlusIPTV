@@ -71,6 +71,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.focus.FocusRequester
@@ -1078,8 +1079,9 @@ fun LiveTvGuideScreen(
                                         .offset(x = w * (i * SLOT_MS / guideWindowMs(settings).toFloat()))
                                         .align(Alignment.CenterStart)
                                         .padding(start = 6.dp),
-                                    color = NuvioTheme.colors.TextSecondary,
-                                    size = (13f * guideScale(settings)).sp
+                                    color = if (settings.modernGuide) NuvioTheme.colors.TextPrimary.copy(alpha = 0.8f) else NuvioTheme.colors.TextSecondary,
+                                    size = (13f * guideScale(settings)).sp,
+                                    weight = if (settings.modernGuide) FontWeight.SemiBold else FontWeight.Normal
                                 )
                             }
                             // The current time at the right end (past the last time label).
@@ -2231,12 +2233,12 @@ private fun GuideRow(
     programAreaWidth: Dp? = null
 ) {
     val windowEnd = windowStart + guideWindowMs(settings)
-    val cellShape = RoundedCornerShape(liveCorner())
+    val cellShape = RoundedCornerShape(if (settings.modernGuide) 12.dp else liveCorner())
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(rowHeight)
-            .padding(vertical = 3.dp)
+            .padding(vertical = if (settings.modernGuide) 4.dp else 3.dp)
             .graphicsLayer { alpha = if (visible == false) 0.45f else 1f }
     ) {
         // Channel cell
@@ -2267,7 +2269,11 @@ private fun GuideRow(
                 )
             }
             if (settings.showChannelLogos) {
-                ChannelLogo(channel.logo, (rowHeight - 12.dp).coerceAtLeast(18.dp))
+                // The softer look: the logo sits on its own small rounded tile.
+                ChannelLogo(
+                    channel.logo, (rowHeight - 12.dp).coerceAtLeast(18.dp),
+                    if (settings.modernGuide) Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.08f)) else Modifier
+                )
                 Spacer(Modifier.width(8.dp))
             }
             if (settings.showChannelNames) {
@@ -2347,7 +2353,19 @@ private fun GuideRow(
         }
 
         // Program blocks
-        ProgramArea(programAreaWidth, Modifier.weight(1f).fillMaxHeight()) { totalW ->
+        ProgramArea(
+            programAreaWidth,
+            Modifier.weight(1f).fillMaxHeight().then(
+                if (!settings.modernGuide) Modifier else Modifier.drawBehind {
+                    // Faint lines at each half hour, so the time grid reads without a header glance.
+                    val slots = (guideWindowMs(settings) / SLOT_MS).toInt()
+                    for (i in 1 until slots) {
+                        val x = size.width * i / slots
+                        drawLine(Color.White.copy(alpha = 0.06f), androidx.compose.ui.geometry.Offset(x, 4.dp.toPx()), androidx.compose.ui.geometry.Offset(x, size.height - 4.dp.toPx()), 1.dp.toPx())
+                    }
+                }
+            )
+        ) { totalW ->
             fun xOf(t: Long): Dp = totalW * ((t.coerceIn(windowStart, windowEnd) - windowStart) / guideWindowMs(settings).toFloat())
 
             // Worked out once per change of shows or time window, not on every redraw.
@@ -3835,7 +3853,7 @@ private fun guideRowHeight(s: LiveTvSettings): Dp = when (s.effectiveGuideSize) 
     "LARGE" -> if (s.showProgramTimes) 64.dp else 47.dp
     "XLARGE" -> if (s.showProgramTimes) 76.dp else 56.dp
     else -> if (s.showProgramTimes) 52.dp else 38.dp
-}
+}.let { if (s.modernGuide) it + 2.dp else it }
 
 /** Guide Size: how much bigger (or smaller) the guide's text is than Standard. */
 private fun guideScale(s: LiveTvSettings): Float = when (s.effectiveGuideSize) {
