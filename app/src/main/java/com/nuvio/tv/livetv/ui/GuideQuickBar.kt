@@ -167,16 +167,23 @@ internal fun GuideQuickBar(
     onDown: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cardsFocus = remember { FocusRequester() }
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 56.dp, end = 24.dp, top = 2.dp, bottom = 8.dp)
-            .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { onDown(); true } else false
-            },
+            .padding(start = 56.dp, end = 24.dp, top = 2.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
+                    if (cards.isEmpty() || !runCatching { cardsFocus.requestFocus() }.isSuccess) onDown()
+                    true
+                } else false
+            },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             chips.forEachIndexed { i, chip ->
                 val on = chip.groupId == selectedGroupId
                 QuickItem(
@@ -210,9 +217,19 @@ internal fun GuideQuickBar(
         }
         if (cards.isNotEmpty()) {
             LiveText("NOW ON", color = Color.White.copy(alpha = 0.55f), size = 11.sp, weight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                cards.forEach { c ->
-                    QuickItem(Modifier.weight(1f), RoundedCornerShape(14.dp), { onCard(c) }) {
+            Row(
+                modifier = Modifier.onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) false
+                    else when (e.key) {
+                        Key.DirectionDown -> { onDown(); true }
+                        Key.DirectionUp -> { runCatching { firstFocus.requestFocus() }.isSuccess }
+                        else -> false
+                    }
+                },
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                cards.forEachIndexed { i, c ->
+                    QuickItem(Modifier.weight(1f).then(if (i == 0) Modifier.focusRequester(cardsFocus) else Modifier), RoundedCornerShape(14.dp), { onCard(c) }) {
                         val tint = if (c.mine) GOLD.copy(alpha = 0.22f) else Color(0xFF4F8CFF).copy(alpha = 0.20f)
                         Column(
                             Modifier.fillMaxWidth().height(76.dp)
