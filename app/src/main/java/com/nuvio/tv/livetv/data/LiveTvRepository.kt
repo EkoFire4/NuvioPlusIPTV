@@ -1732,12 +1732,15 @@ class LiveTvRepository @Inject constructor(
         }
         // Tidied provider names, for channels the exact tests above find no real listings for.
         val byClean = HashMap<String, MutableList<Pair<LiveChannel, ChannelNameCleaner.Cleaned>>>()
+        // The same names by their words (any order, singular or plural), for what the test above misses.
+        val byWords = HashMap<String, MutableList<Pair<LiveChannel, ChannelNameCleaner.Cleaned>>>()
         channels.forEach { c ->
             if (c.key in overrides) return@forEach
             val own = ChannelNameCleaner.clean(c.name)
             // No country in the name: the group often says ("DE | SPORT").
             val cleaned = if (own.country != null) own else own.copy(country = ChannelNameCleaner.clean(c.group).country)
             if (cleaned.loose.length >= 3) byClean.getOrPut(cleaned.loose) { ArrayList() }.add(c to cleaned)
+            if (cleaned.loose.length >= 3 && cleaned.wordCount >= 2) byWords.getOrPut(cleaned.tokens) { ArrayList() }.add(c to cleaned)
         }
 
         // Every guide is read; each channel keeps its best candidate:
@@ -1745,7 +1748,10 @@ class LiveTvRepository @Inject constructor(
         //   2. a tvg-id match beats a name match
         //   3. then the earlier guide in the list
         // so a guide full of placeholders can't hide real listings from another guide.
-        data class Candidate(val score: Long, val sourceId: String, val xmltvId: String, val programs: List<EpgProgram>)
+        // [live]: real listings with a show on right now (give or take a few minutes). A guide whose
+        // listings don't reach now (a provider guide in the wrong time zone, say) loses to one that does.
+        data class Candidate(val score: Long, val sourceId: String, val xmltvId: String, val programs: List<EpgProgram>, val live: Boolean = false)
+        fun beats(live: Boolean, score: Long, cur: Candidate) = if (live != cur.live) live else score > cur.score
         val best = HashMap<String, Candidate>()
         val pinned = HashMap<String, List<EpgProgram>>()
         val sourceLists = ArrayList<EpgSourceChannels>()
@@ -1778,6 +1784,9 @@ class LiveTvRepository @Inject constructor(
                     byClean[guide.loose]?.forEach { (ch, cleaned) ->
                         if (ChannelNameCleaner.same(cleaned, guide)) looseHits.getOrPut(id) { LinkedHashSet() }.add(ch)
                     }
+                    byWords[guide.tokens]?.forEach { (ch, cleaned) ->
+                        if (ChannelNameCleaner.sameWords(cleaned, guide)) looseHits.getOrPut(id) { LinkedHashSet() }.add(ch)
+                    }
                 }
             }
             val parsed = runCatching {
@@ -1803,6 +1812,7 @@ class LiveTvRepository @Inject constructor(
                         keepUnlisted = { id ->
                             byTvgId.containsKey(id.lowercase()) || byName.containsKey(normalize(id)) ||
                                 byClean.containsKey(ChannelNameCleaner.cleanId(id).loose) ||
+                                byWords.containsKey(ChannelNameCleaner.cleanId(id).tokens) ||
                                 pinnedHere.values.any { it.xmltvId == id }
                         }
                     )
@@ -1867,9 +1877,10 @@ class LiveTvRepository @Inject constructor(
                 if (target.auto && !real) return
                 val score = if (target.auto) (if (idMatch) AUTO_ID_RANK else AUTO_NAME_RANK) - order
                 else guideRank(real, idMatch, list, order)
+                val live = real && coversNow(list, now)
                 chans.forEach { c ->
                     val cur = best[c.key]
-                    if (cur == null || score > cur.score) best[c.key] = Candidate(score, target.fileId, xmlId, list)
+                    if (cur == null || beats(live, score, cur)) best[c.key] = Candidate(score, target.fileId, xmlId, list, live)
                 }
             }
             idHits.forEach { (xmlId, chans) -> offer(xmlId, chans, idMatch = true) }
@@ -1880,9 +1891,10 @@ class LiveTvRepository @Inject constructor(
                 val list = cleanListings(parsed.programs[xmlId].orEmpty())
                 if (list.isEmpty() || isPlaceholderListing(list)) return@looseLoop
                 val score = (if (target.auto) AUTO_TIDIED_RANK else TIDIED_NAME_RANK) - order
+                val live = coversNow(list, now)
                 chans.forEach { c ->
                     val cur = best[c.key]
-                    if (cur == null || score > cur.score) best[c.key] = Candidate(score, target.fileId, xmlId, list)
+                    if (cur == null || beats(live, score, cur)) best[c.key] = Candidate(score, target.fileId, xmlId, list, live)
                 }
             }
             // What this guide matched, and when it's nothing, a few ids from each side, so a
@@ -1913,6 +1925,18 @@ class LiveTvRepository @Inject constructor(
                 it.score in (AUTO_TIDIED_RANK - targets.size)..AUTO_TIDIED_RANK
         }
         LIVE_REPORT.add("Guide: $tidied channels matched by tidied name; ${channels.count { it.key !in best && it.key !in pinned }} channels still without listings")
+        run {
+            val autoFiles = targets.filter { it.auto }.mapTo(HashSet()) { it.fileId }
+            val covered = (best.keys + pinned.keys).size
+            val fromAuto = best.filter { (k, v) -> k !in pinned && v.sourceId in autoFiles }.size
+            val fromOwn = best.size - fromAuto - best.keys.count { it in pinned }
+            val quiet = best.filter { (k, v) -> k !in pinned && !v.live }.size
+            LIVE_REPORT.add(
+                "Guide coverage: $covered of ${channels.size} channels have a guide ($fromOwn from your guides, " +
+                    "$fromAuto from automatic country guides, ${pinned.size} picked by hand), ${channels.size - covered} without" +
+                    if (quiet > 0) "; $quiet have a guide with nothing on right now (a channel off air, or a guide in the wrong time zone)" else ""
+            )
+        }
 
         val result = HashMap<String, List<EpgProgram>>()
         val auto = HashMap<String, EpgAssignment>()
@@ -1976,6 +2000,10 @@ class LiveTvRepository @Inject constructor(
      * another guide's week, so the same provider showed "until Saturday" on one TV and "until
      * Monday" on another depending on the order of their guides.
      */
+    /** A show on right now, give or take a few minutes (so a changeover doesn't flip the choice). */
+    private fun coversNow(list: List<EpgProgram>, now: Long): Boolean =
+        list.any { it.startMs <= now + 5 * 60_000L && it.stopMs > now - 5 * 60_000L }
+
     private fun guideRank(real: Boolean, idMatch: Boolean, listings: List<EpgProgram>, order: Int): Long {
         val lastStop = listings.maxOfOrNull { it.stopMs } ?: 0L
         val halfDaysAhead = ((lastStop - System.currentTimeMillis()).coerceAtLeast(0L) / (12 * HOUR)).coerceAtMost(999L)
@@ -2081,8 +2109,10 @@ class LiveTvRepository @Inject constructor(
                         val tidied = !idMatch && !nameMatch && run {
                             val fromId = ChannelNameCleaner.cleanId(e.id)
                             val country = fromId.country ?: guideCountry
-                            (e.names.map { ChannelNameCleaner.clean(it) } + fromId)
-                                .any { ChannelNameCleaner.same(cleaned, it.copy(country = it.country ?: country)) }
+                            (e.names.map { ChannelNameCleaner.clean(it) } + fromId).any {
+                                val g = it.copy(country = it.country ?: country)
+                                ChannelNameCleaner.same(cleaned, g) || ChannelNameCleaner.sameWords(cleaned, g)
+                            }
                         }
                         if (idMatch || nameMatch || tidied) cands.getOrPut(c.key) { ArrayList() } += Cand(order, t.fileId, e.id, idMatch, tidied)
                     }
@@ -2119,6 +2149,7 @@ class LiveTvRepository @Inject constructor(
         val newAuto = HashMap<String, EpgAssignment>()
         cands.forEach { (key, list) ->
             var bestScore = Long.MIN_VALUE
+            var bestLive = false
             var best: Pair<Cand, List<EpgProgram>>? = null
             list.forEach { c ->
                 val listings = cleanListings(programsBySource[c.sourceId]?.get(c.xmltvId).orEmpty())
@@ -2132,7 +2163,8 @@ class LiveTvRepository @Inject constructor(
                     c.tidied -> TIDIED_NAME_RANK - c.order
                     else -> guideRank(real, c.idMatch, listings, c.order)
                 }
-                if (score > bestScore) { bestScore = score; best = c to listings }
+                val live = real && coversNow(listings, System.currentTimeMillis())
+                if (best == null || (if (live != bestLive) live else score > bestScore)) { bestScore = score; bestLive = live; best = c to listings }
             }
             best?.let { (c, listings) ->
                 newPrograms[key] = listings

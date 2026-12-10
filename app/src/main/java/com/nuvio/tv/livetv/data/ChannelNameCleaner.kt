@@ -10,8 +10,14 @@ import java.util.Locale
  */
 internal object ChannelNameCleaner {
 
-    /** [key]: the tidied name. [loose]: the same with "sports" read as "sport". */
-    data class Cleaned(val key: String, val loose: String, val country: String?)
+    /**
+     * [key]: the tidied name. [loose]: the same with "sports" read as "sport". [tokens]: the words
+     * in alphabetical order with a trailing plural "s" dropped, so "Sports TNT 1" and "TNT Sport 1"
+     * read the same (word order and plural don't change which channel it is).
+     */
+    data class Cleaned(val key: String, val loose: String, val country: String?, val tokens: String = "") {
+        val wordCount: Int get() = if (tokens.isEmpty()) 0 else tokens.count { it == ' ' } + 1
+    }
 
     private val COUNTRIES = mapOf(
         "uk" to "uk", "gb" to "uk", "ie" to "ie", "us" to "us", "usa" to "us", "ca" to "ca",
@@ -80,9 +86,14 @@ internal object ChannelNameCleaner {
         return Cleaned(
             key = words.joinToString(""),
             loose = words.joinToString("") { if (it == "sports") "sport" else it },
-            country = country
+            country = country,
+            tokens = words.map { singular(it) }.sorted().joinToString(" ")
         )
     }
+
+    /** "sports" is "sport", "movies" is "movie"; short words, numbers and "ss" endings stay. */
+    private fun singular(w: String): String =
+        if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") && w.none { it.isDigit() }) w.dropLast(1) else w
 
     /** A guide channel id ("TNT.Sports.1.uk"): its name and country. */
     fun cleanId(id: String): Cleaned {
@@ -108,5 +119,19 @@ internal object ChannelNameCleaner {
         if (a != null && b != null && a != b) return false
         if (a == null && b != null && b != "uk") return false
         return channel.key == guide.key || (a != null && a == b)
+    }
+
+    /**
+     * Same channel with the words in another order or another plural ("Sky Sports Main Event" and
+     * "Main Event Sky Sport"). Needs two or more words, and the same country rules as [same].
+     * "+1" channels stay apart: the plus is a word of its own, so "ITV2 +1" never equals "ITV2".
+     */
+    fun sameWords(channel: Cleaned, guide: Cleaned): Boolean {
+        if (channel.wordCount < 2 || channel.tokens != guide.tokens) return false
+        val a = channel.country
+        val b = guide.country
+        if (a != null && b != null && a != b) return false
+        if (a == null && b != null && b != "uk") return false
+        return true
     }
 }
