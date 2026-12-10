@@ -28,4 +28,12 @@ class ChannelWordsTest {
         assertTrue(sameWords(clean("DE | Sky Sport 1"), cleanId("Sport.Sky.1.de")))
         assertFalse(sameWords(clean("Sky Sport 1"), cleanId("Sport.Sky.1.de")))
     }
+
+    @Test fun groupTagWithBracketCountryIsDropped() {
+        assertTrue(sameWords(clean("UCL| TNT SPORTS 1 HD [UK]"), cleanId("TNT.Sports.1.HD.uk")))
+        assertEquals("uk", clean("UCL| TNT SPORTS 1 HD [UK]").country)
+        // No bracket country: an unknown tag stays part of the name.
+        assertFalse(sameWords(clean("UCL| TNT SPORTS 1 HD"), cleanId("TNT.Sports.1.HD.uk")))
+        assertFalse(sameWords(clean("UCL| TNT SPORTS 1 HD [UK]"), cleanId("TNT.Sports.1.HD.de")))
+    }
 }

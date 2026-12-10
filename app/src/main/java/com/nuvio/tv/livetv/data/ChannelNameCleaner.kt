@@ -45,6 +45,11 @@ internal object ChannelNameCleaner {
     /** Labels providers put in front of the country ("VIP | UK | …"). */
     private val LEADING_LABELS = setOf("vip", "4k", "uhd", "fhd", "hd")
 
+    /** A country written in square brackets, "TNT SPORTS 1 HD [UK]". */
+    private val BRACKET_COUNTRY = Regex("""\[\s*(uk|gb|us|usa|ie|de|fr|es|it|nl|pt|pl|se|tr|gr)\s*]""")
+    /** A competition or group tag in front of the name, "UCL| TNT SPORTS 1". */
+    private val TAG_PREFIX = Regex("""^[^a-z0-9]*[a-z0-9]{2,6}\s*\|\s*""")
+
     private val MARKS = Regex("\\p{M}+")
     private val BRACKETED = Regex("""\[[^\]]*]|\([^)]*\)""")
     private val LEADING_SYMBOLS = Regex("""^[^a-z0-9]+""")
@@ -78,6 +83,11 @@ internal object ChannelNameCleaner {
             } else if (word in LEADING_LABELS && separated) {
                 s = rest
             } else break
+        }
+        // "UCL| TNT SPORTS 1 HD [UK]": the bracket names the country, so the tag in front is only a group label.
+        if (country == null) BRACKET_COUNTRY.find(s)?.let { m ->
+            country = COUNTRIES[m.groupValues[1]]
+            s = s.replace(TAG_PREFIX, "")
         }
         s = s.replace(BRACKETED, " ").replace(NOISE, " ").replace("+", " plus ").replace("&", " and ")
         var words = s.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
