@@ -1890,6 +1890,7 @@ class LiveTvRepository @Inject constructor(
             looseHits.forEach looseLoop@{ (xmlId, chans) ->
                 val list = cleanListings(parsed.programs[xmlId].orEmpty())
                 if (list.isEmpty() || isPlaceholderListing(list)) return@looseLoop
+                count += list.size
                 val score = (if (target.auto) AUTO_TIDIED_RANK else TIDIED_NAME_RANK) - order
                 val live = coversNow(list, now)
                 chans.forEach { c ->
@@ -1953,8 +1954,15 @@ class LiveTvRepository @Inject constructor(
                         }
                     }
                 }
-                LIVE_REPORT.add("No guide for ${unmatched.size} channels. First ${minOf(unmatched.size, 60)}, with the closest guide channel (words in common):")
-                unmatched.take(60).forEach { c ->
+                // Numbered runs ("EVENT 1".."EVENT 54") are one line with a count, so they don't fill the list.
+                val shapes = LinkedHashMap<String, MutableList<LiveChannel>>()
+                unmatched.forEach { c ->
+                    shapes.getOrPut(c.name.lowercase().replace(Regex("\\d+"), "#") + "|" + c.group.lowercase()) { ArrayList() } += c
+                }
+                LIVE_REPORT.add("No guide for ${unmatched.size} channels, in ${shapes.size} kinds (numbered runs counted once). First ${minOf(shapes.size, 70)}, with the closest guide channel (words in common):")
+                shapes.values.take(70).forEach { run ->
+                    val c = run.first()
+                    val many = if (run.size > 1) " x${run.size}" else ""
                     val own = ChannelNameCleaner.clean(c.name)
                     val words = own.tokens.split(' ').filter { it.isNotEmpty() }.toSet()
                     var bestName: GuideName? = null
@@ -1968,7 +1976,7 @@ class LiveTvRepository @Inject constructor(
                     }
                     val near = bestName?.takeIf { bestSim >= 0.4 }
                     LIVE_REPORT.add(
-                        "  \"${c.name}\" (${c.group.ifBlank { "no group" }}) → " +
+                        "  \"${c.name}\"$many (${c.group.ifBlank { "no group" }}) → " +
                             if (near != null) "closest ${near.label} (${(bestSim * 100).toInt()}%)" else "nothing close in any guide"
                     )
                 }
