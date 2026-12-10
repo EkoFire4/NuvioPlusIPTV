@@ -108,9 +108,24 @@ internal object ChannelNameCleaner {
     /** A guide channel id ("TNT.Sports.1.uk"): its name and country. */
     fun cleanId(id: String): Cleaned {
         val suffix = COUNTRIES[id.substringAfterLast('.', "").lowercase(Locale.ROOT)]
-        val stem = if (suffix != null) id.substringBeforeLast('.') else id
+        val stem = expandAbbreviations(if (suffix != null) id.substringBeforeLast('.') else id)
         val c = clean(stem.replace('.', ' '))
         return c.copy(country = suffix ?: c.country)
+    }
+
+    /**
+     * Free guides shorten Sky's names in their ids ("SkySp.PL.HD", "SkySpMainEvHD"). Spelled out for matching only.
+     */
+    internal fun expandAbbreviations(stem: String): String {
+        var t = stem
+        t = Regex("""(?i)^SkySpMainEv""").replace(t, "Sky Sports Main Event ")
+        t = Regex("""(?i)^SkySpBoxOff""").replace(t, "Sky Sports Box Office ")
+        if (Regex("""(?i)^SkySp\.""").containsMatchIn(t)) {
+            t = Regex("""(?i)^SkySp\.""").replace(t, "Sky Sports.")
+            t = Regex("""(?i)\.PL(?=\.|$)""").replace(t, ".Premier League")
+            t = Regex("""(?i)\.Fball(?=\.|$)""").replace(t, ".Football")
+        }
+        return t
     }
 
     /** The country of a guide file named like "epg_ripper_DE1.xml.gz". */

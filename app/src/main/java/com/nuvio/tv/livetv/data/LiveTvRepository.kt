@@ -1760,6 +1760,8 @@ class LiveTvRepository @Inject constructor(
         data class GuideGlance(val name: String, val fileId: String, val auto: Boolean, val channels: Int, val withListings: Int, val matched: Int)
         val glance = ArrayList<GuideGlance>()
         val glanceMissing = ArrayList<String>()
+        // Listings kept for each guide channel ("fileId|guideChannelId"), so a name match with nothing to show is visible.
+        val listingsOf = HashMap<String, Int>()
 
         for ((order, target) in targets.withIndex()) {
             val file = epgFile(target.fileId)
@@ -1841,6 +1843,7 @@ class LiveTvRepository @Inject constructor(
             val label = runCatching { java.net.URI(target.url).host?.removePrefix("www.") }.getOrNull()
                 ?.takeIf { it.isNotBlank() } ?: target.name
             sourceMeta += Triple(target, label, entries.sortedBy { it.displayName.lowercase() })
+            parsed.programs.forEach { (id, l) -> listingsOf[target.fileId + "|" + id] = l.size }
             // How far ahead this guide's listings actually go (the file's own last show), so a
             // guide that stops early can be told apart from the app cutting it short.
             run {
@@ -1958,14 +1961,14 @@ class LiveTvRepository @Inject constructor(
         runCatching {
             val unmatched = channels.filter { it.key !in best && it.key !in pinned && it.key !in overrides && !isVodEntry(it.url) }
             if (unmatched.isNotEmpty() && sourceMeta.isNotEmpty()) {
-                data class GuideName(val label: String, val words: Set<String>, val country: String?)
+                data class GuideName(val label: String, val words: Set<String>, val country: String?, val src: String)
                 val guideNames = ArrayList<GuideName>()
                 sourceMeta.forEach { (target, _, entries) ->
                     val fileCountry = ChannelNameCleaner.countryOfGuide(target.url)
                     entries.forEach { e ->
                         val fromId = ChannelNameCleaner.cleanId(e.id)
                         (listOf(fromId) + e.names.map { ChannelNameCleaner.clean(it) }).forEach { g ->
-                            if (g.tokens.isNotEmpty()) guideNames += GuideName(e.id, g.tokens.split(' ').toSet(), g.country ?: fromId.country ?: fileCountry)
+                            if (g.tokens.isNotEmpty()) guideNames += GuideName(e.id, g.tokens.split(' ').toSet(), g.country ?: fromId.country ?: fileCountry, target.fileId)
                         }
                     }
                 }
@@ -1987,12 +1990,15 @@ class LiveTvRepository @Inject constructor(
                         val inter = words.count { it in g.words }
                         if (inter == 0) return@forEach
                         val sim = inter.toDouble() / (words.size + g.words.size - inter)
-                        if (sim > bestSim) { bestSim = sim; bestName = g }
+                        // On a tie, the guide channel that has listings wins.
+                        val better = sim > bestSim || (sim == bestSim && bestName != null &&
+                            (listingsOf[g.src + "|" + g.label] ?: 0) > (listingsOf[bestName!!.src + "|" + bestName!!.label] ?: 0))
+                        if (better) { bestSim = sim; bestName = g }
                     }
                     val near = bestName?.takeIf { bestSim >= 0.4 }
                     LIVE_REPORT.add(
                         "  \"${c.name}\"$many (${c.group.ifBlank { "no group" }}) → " +
-                            if (near != null) "closest ${near.label} (${(bestSim * 100).toInt()}%)" else "nothing close in any guide"
+                            if (near != null) "closest ${near.label} (${(bestSim * 100).toInt()}%, ${listingsOf[near.src + "|" + near.label] ?: 0} listings)" else "nothing close in any guide"
                     )
                 }
             }

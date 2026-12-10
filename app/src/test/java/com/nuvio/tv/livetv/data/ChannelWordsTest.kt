@@ -36,4 +36,12 @@ class ChannelWordsTest {
         assertFalse(sameWords(clean("UCL| TNT SPORTS 1 HD"), cleanId("TNT.Sports.1.HD.uk")))
         assertFalse(sameWords(clean("UCL| TNT SPORTS 1 HD [UK]"), cleanId("TNT.Sports.1.HD.de")))
     }
+
+    @Test fun abbreviatedSkyGuideIdsAreSpelledOut() {
+        assertTrue(sameWords(clean("UK| SKY SPORTS PREMIER LEAGUE FHD"), cleanId("SkySp.PL.HD.uk")))
+        assertTrue(sameWords(clean("UK| SKY SPORTS MAIN EVENT FHD"), cleanId("SkySpMainEvHD.uk")))
+        assertTrue(sameWords(clean("UK| SKY SPORTS FOOTBALL FHD"), cleanId("SkySp.Fball.HD.uk")))
+        assertTrue(sameWords(clean("UK| SKY SPORTS BOX OFFICE"), cleanId("SkySpBoxOff.uk")))
+        assertFalse(sameWords(clean("UK| SKY SPORTS PREMIER LEAGUE FHD"), cleanId("SkySp.Fball.HD.uk")))
+    }
 }
