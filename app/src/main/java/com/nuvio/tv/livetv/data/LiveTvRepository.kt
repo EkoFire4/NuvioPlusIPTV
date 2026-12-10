@@ -1756,10 +1756,14 @@ class LiveTvRepository @Inject constructor(
         val pinned = HashMap<String, List<EpgProgram>>()
         val sourceLists = ArrayList<EpgSourceChannels>()
         val sourceMeta = ArrayList<Triple<EpgTarget, String, List<EpgChannelEntry>>>()
+        // One line per guide for the summary next to the coverage line: name, file id, channels, with listings, matched.
+        data class GuideGlance(val name: String, val fileId: String, val auto: Boolean, val channels: Int, val withListings: Int, val matched: Int)
+        val glance = ArrayList<GuideGlance>()
+        val glanceMissing = ArrayList<String>()
 
         for ((order, target) in targets.withIndex()) {
             val file = epgFile(target.fileId)
-            if (!file.exists()) { LIVE_REPORT.add("Guide \"${target.name}\": no file downloaded yet"); continue }
+            if (!file.exists()) { LIVE_REPORT.add("Guide \"${target.name}\": no file downloaded yet"); glanceMissing += target.name; continue }
             // How far through each guide file it is, so a big guide doesn't look frozen.
             val fileSize = file.length().coerceAtLeast(1L)
             val step = if (targets.size > 1) " (${order + 1} of ${targets.size})" else ""
@@ -1907,6 +1911,7 @@ class LiveTvRepository @Inject constructor(
                 "Guide \"${target.name}\": ${entries.size} guide channels, ${parsed.programs.size} with listings kept; " +
                     "matched ${idHits.size} by id, ${nameHits.size} by name, ${looseHits.size} by tidied name → $matchedChannels channels, $count listings"
             )
+            glance += GuideGlance(target.name, target.fileId, target.auto, entries.size, parsed.programs.size, matchedChannels)
             if (count == 0 && looseHits.isEmpty()) {
                 val guideIds = entries.take(3).joinToString { it.id }
                 val ourIds = channels.mapNotNull { it.tvgId?.takeIf { id -> id.isNotBlank() } }.take(3).joinToString()
@@ -1937,6 +1942,16 @@ class LiveTvRepository @Inject constructor(
                     "$fromAuto from automatic country guides, ${pinned.size} picked by hand), ${channels.size - covered} without" +
                     if (quiet > 0) "; $quiet have a guide with nothing on right now (a channel off air, or a guide in the wrong time zone)" else ""
             )
+        }
+        // Every guide on a line, in one place: how big it is, how much of it has listings for these days,
+        // how many of our channels it matched and how many of those it ended up supplying.
+        if (glance.isNotEmpty() || glanceMissing.isNotEmpty()) {
+            LIVE_REPORT.add("Guides at a glance (channels in guide / with listings / matched to yours / used):")
+            glance.forEach { g ->
+                val used = best.values.count { it.sourceId == g.fileId }
+                LIVE_REPORT.add("  ${if (g.auto) "" else "YOURS "}\"${g.name}\": ${g.channels} / ${g.withListings} / ${g.matched} / $used")
+            }
+            glanceMissing.forEach { LIVE_REPORT.add("  \"$it\": no file downloaded") }
         }
         // Channels with no guide at all, each with the closest guide channel found (by shared words),
         // so a missed match can be told apart from a channel no guide has.
