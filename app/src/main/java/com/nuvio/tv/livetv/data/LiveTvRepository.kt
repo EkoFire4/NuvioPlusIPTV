@@ -1937,6 +1937,43 @@ class LiveTvRepository @Inject constructor(
                     if (quiet > 0) "; $quiet have a guide with nothing on right now (a channel off air, or a guide in the wrong time zone)" else ""
             )
         }
+        // Channels with no guide at all, each with the closest guide channel found (by shared words),
+        // so a missed match can be told apart from a channel no guide has.
+        runCatching {
+            val unmatched = channels.filter { it.key !in best && it.key !in pinned && it.key !in overrides && !isVodEntry(it.url) }
+            if (unmatched.isNotEmpty() && sourceMeta.isNotEmpty()) {
+                data class GuideName(val label: String, val words: Set<String>, val country: String?)
+                val guideNames = ArrayList<GuideName>()
+                sourceMeta.forEach { (target, _, entries) ->
+                    val fileCountry = ChannelNameCleaner.countryOfGuide(target.url)
+                    entries.forEach { e ->
+                        val fromId = ChannelNameCleaner.cleanId(e.id)
+                        (listOf(fromId) + e.names.map { ChannelNameCleaner.clean(it) }).forEach { g ->
+                            if (g.tokens.isNotEmpty()) guideNames += GuideName(e.id, g.tokens.split(' ').toSet(), g.country ?: fromId.country ?: fileCountry)
+                        }
+                    }
+                }
+                LIVE_REPORT.add("No guide for ${unmatched.size} channels. First ${minOf(unmatched.size, 60)}, with the closest guide channel (words in common):")
+                unmatched.take(60).forEach { c ->
+                    val own = ChannelNameCleaner.clean(c.name)
+                    val words = own.tokens.split(' ').filter { it.isNotEmpty() }.toSet()
+                    var bestName: GuideName? = null
+                    var bestSim = 0.0
+                    if (words.isNotEmpty()) guideNames.forEach { g ->
+                        if (own.country != null && g.country != null && own.country != g.country) return@forEach
+                        val inter = words.count { it in g.words }
+                        if (inter == 0) return@forEach
+                        val sim = inter.toDouble() / (words.size + g.words.size - inter)
+                        if (sim > bestSim) { bestSim = sim; bestName = g }
+                    }
+                    val near = bestName?.takeIf { bestSim >= 0.4 }
+                    LIVE_REPORT.add(
+                        "  \"${c.name}\" (${c.group.ifBlank { "no group" }}) → " +
+                            if (near != null) "closest ${near.label} (${(bestSim * 100).toInt()}%)" else "nothing close in any guide"
+                    )
+                }
+            }
+        }
 
         val result = HashMap<String, List<EpgProgram>>()
         val auto = HashMap<String, EpgAssignment>()
