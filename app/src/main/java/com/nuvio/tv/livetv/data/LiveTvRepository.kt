@@ -1757,7 +1757,7 @@ class LiveTvRepository @Inject constructor(
         val sourceLists = ArrayList<EpgSourceChannels>()
         val sourceMeta = ArrayList<Triple<EpgTarget, String, List<EpgChannelEntry>>>()
         // One line per guide for the summary next to the coverage line: name, file id, channels, with listings, matched.
-        data class GuideGlance(val name: String, val fileId: String, val auto: Boolean, val channels: Int, val withListings: Int, val matched: Int)
+        data class GuideGlance(val name: String, val fileId: String, val auto: Boolean, val channels: Int, val withListings: Int, val matched: Int, val url: String = "")
         val glance = ArrayList<GuideGlance>()
         val glanceMissing = ArrayList<String>()
         // Listings kept for each guide channel ("fileId|guideChannelId"), so a name match with nothing to show is visible.
@@ -1914,7 +1914,7 @@ class LiveTvRepository @Inject constructor(
                 "Guide \"${target.name}\": ${entries.size} guide channels, ${parsed.programs.size} with listings kept; " +
                     "matched ${idHits.size} by id, ${nameHits.size} by name, ${looseHits.size} by tidied name → $matchedChannels channels, $count listings"
             )
-            glance += GuideGlance(target.name, target.fileId, target.auto, entries.size, parsed.programs.size, matchedChannels)
+            glance += GuideGlance(target.name, target.fileId, target.auto, entries.size, parsed.programs.size, matchedChannels, target.url)
             if (count == 0 && looseHits.isEmpty()) {
                 val guideIds = entries.take(3).joinToString { it.id }
                 val ourIds = channels.mapNotNull { it.tvgId?.takeIf { id -> id.isNotBlank() } }.take(3).joinToString()
@@ -1956,40 +1956,9 @@ class LiveTvRepository @Inject constructor(
             }
             glanceMissing.forEach { LIVE_REPORT.add("  \"$it\": no file downloaded") }
         }
-        // The same picture in words, for Settings > Help > Guide Health.
-        runCatching {
-            val covered = HashSet<String>().apply { addAll(best.keys); addAll(pinned.keys) }
-            val live = channels.filter { !isVodEntry(it.url) }
-            val groups = live.groupBy { it.group.ifBlank { "No group" } }
-                .filterValues { it.size >= 8 }
-                .map { (g, list) -> com.nuvio.tv.livetv.model.GuideHealth.GroupLine(g, list.size, list.count { it.key in covered }) }
-                .sortedBy { it.covered.toDouble() / it.total }
-                .take(8)
-            val missing = live.filter { c ->
-                c.key !in covered && c.key !in overrides &&
-                    (c.group.contains("sport", ignoreCase = true) || c.name.contains("sport", ignoreCase = true))
-            }
-            val runs = LinkedHashMap<String, MutableList<LiveChannel>>()
-            missing.forEach { c -> runs.getOrPut(c.name.lowercase().replace(Regex("\\d+"), "#")) { ArrayList() } += c }
-            val missingNames = runs.values.take(14).map { r -> r.first().name + if (r.size > 1) " x${r.size}" else "" }
-            com.nuvio.tv.livetv.model.GuideHealthStore.save(
-                context.filesDir,
-                com.nuvio.tv.livetv.model.GuideHealth(
-                    at = System.currentTimeMillis(),
-                    total = live.size,
-                    covered = live.count { it.key in covered },
-                    guides = glance.map { g ->
-                        com.nuvio.tv.livetv.model.GuideHealth.GuideLine(
-                            g.name, !g.auto, g.channels, g.withListings, best.values.count { it.sourceId == g.fileId }
-                        )
-                    },
-                    groups = groups,
-                    missingSports = missingNames
-                )
-            )
-        }
         // Channels with no guide at all, each with the closest guide channel found (by shared words),
         // so a missed match can be told apart from a channel no guide has.
+        val nearText = HashMap<String, String>()
         runCatching {
             val unmatched = channels.filter { it.key !in best && it.key !in pinned && it.key !in overrides && !isVodEntry(it.url) }
             if (unmatched.isNotEmpty() && sourceMeta.isNotEmpty()) {
@@ -2028,6 +1997,7 @@ class LiveTvRepository @Inject constructor(
                         if (better) { bestSim = sim; bestName = g }
                     }
                     val near = bestName?.takeIf { bestSim >= 0.4 }
+                    nearText[c.name] = if (near != null) "closest in guide: ${near.label} (${(bestSim * 100).toInt()}%, ${listingsOf[near.src + "|" + near.label] ?: 0} listings)" else "nothing close in any guide"
                     LIVE_REPORT.add(
                         "  \"${c.name}\"$many (${c.group.ifBlank { "no group" }}) → " +
                             if (near != null) "closest ${near.label} (${(bestSim * 100).toInt()}%, ${listingsOf[near.src + "|" + near.label] ?: 0} listings)" else "nothing close in any guide"
@@ -2036,6 +2006,40 @@ class LiveTvRepository @Inject constructor(
             }
         }
 
+        // The same picture in words, for Settings > Help > Guide Health.
+        runCatching {
+            val covered = HashSet<String>().apply { addAll(best.keys); addAll(pinned.keys) }
+            val live = channels.filter { !isVodEntry(it.url) }
+            val groups = live.groupBy { it.group.ifBlank { "No group" } }
+                .filterValues { it.size >= 8 }
+                .map { (g, list) -> com.nuvio.tv.livetv.model.GuideHealth.GroupLine(g, list.size, list.count { it.key in covered }) }
+                .sortedBy { it.covered.toDouble() / it.total }
+                .take(8)
+            val missing = live.filter { c ->
+                c.key !in covered && c.key !in overrides &&
+                    (c.group.contains("sport", ignoreCase = true) || c.name.contains("sport", ignoreCase = true))
+            }
+            val runs = LinkedHashMap<String, MutableList<LiveChannel>>()
+            missing.forEach { c -> runs.getOrPut(c.name.lowercase().replace(Regex("\\d+"), "#")) { ArrayList() } += c }
+            val missingNames = runs.values.take(14).map { r ->
+                r.first().name + (if (r.size > 1) " x${r.size}" else "") + (nearText[r.first().name]?.let { " -> $it" } ?: "")
+            }
+            com.nuvio.tv.livetv.model.GuideHealthStore.save(
+                context.filesDir,
+                com.nuvio.tv.livetv.model.GuideHealth(
+                    at = System.currentTimeMillis(),
+                    total = live.size,
+                    covered = live.count { it.key in covered },
+                    guides = glance.map { g ->
+                        com.nuvio.tv.livetv.model.GuideHealth.GuideLine(
+                            guideLabel(g.name, g.url, glance.count { o -> o.name == g.name } > 1), !g.auto, g.channels, g.withListings, best.values.count { it.sourceId == g.fileId }
+                        )
+                    },
+                    groups = groups,
+                    missingSports = missingNames
+                )
+            )
+        }
         val result = HashMap<String, List<EpgProgram>>()
         val auto = HashMap<String, EpgAssignment>()
         best.forEach { (key, c) ->
@@ -2767,6 +2771,13 @@ class LiveTvRepository @Inject constructor(
         private val VOD_EXT = Regex("""\.(mp4|mkv|avi|mov|wmv|m4v|webm|flv)(\?|$)""", RegexOption.IGNORE_CASE)
 
         /** A movie or episode in an M3U (by its link), not a live channel. */
+        /** A guide's name in Guide Health; two guides with one name get their web address so they can be told apart. */
+        internal fun guideLabel(name: String, url: String, duplicate: Boolean): String {
+            if (!duplicate || url.isBlank()) return name
+            val short = url.substringAfter("://").substringBefore('?').let { u -> u.substringBefore('/') + "/…/" + u.substringAfterLast('/') }
+            return "$name ($short)"
+        }
+
         fun isVodEntry(url: String): Boolean = VOD_PATH.containsMatchIn(url) || VOD_EXT.containsMatchIn(url)
 
         /** "Programming", "No information", "To Be Announced"… (no real show to show a poster for). */

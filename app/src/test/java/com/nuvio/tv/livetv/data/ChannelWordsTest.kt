@@ -44,4 +44,13 @@ class ChannelWordsTest {
         assertTrue(sameWords(clean("UK| SKY SPORTS BOX OFFICE"), cleanId("SkySpBoxOff.uk")))
         assertFalse(sameWords(clean("UK| SKY SPORTS PREMIER LEAGUE FHD"), cleanId("SkySp.Fball.HD.uk")))
     }
+
+    @Test
+    fun trailingUkIsDroppedWhenTheCountryIsBritish() {
+        val ch = ChannelNameCleaner.clean("UK| RACING TV UK HEVC FHD")
+        val guide = ChannelNameCleaner.clean("Racing TV")
+        assertTrue(ChannelNameCleaner.same(ch, guide))
+        // No country given: the word stays, so "Something UK" isn't quietly changed.
+        assertEquals("somethinguk", ChannelNameCleaner.clean("Something UK Extra".replace(" Extra", "")).key)
+    }
 }

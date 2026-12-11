@@ -125,7 +125,7 @@ fun GuideHealthDialog(onDismiss: () -> Unit) {
                 }
                 if (h.missingSports.isNotEmpty()) {
                     item { Spacer(Modifier.height(6.dp)); LiveText("Sports channels with no guide", size = 14.sp, weight = FontWeight.Bold) }
-                    h.missingSports.forEach { n -> item { LiveText(n, size = 13.sp) } }
+                    h.missingSports.forEach { n -> item { LiveText(n, size = 13.sp, maxLines = 2) } }
                     item {
                         LiveText(
                             "If a channel you watch is here, add a guide that lists it under TV Guides (EPG). " +
