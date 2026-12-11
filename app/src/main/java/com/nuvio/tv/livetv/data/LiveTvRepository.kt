@@ -1956,6 +1956,38 @@ class LiveTvRepository @Inject constructor(
             }
             glanceMissing.forEach { LIVE_REPORT.add("  \"$it\": no file downloaded") }
         }
+        // The same picture in words, for Settings > Help > Guide Health.
+        runCatching {
+            val covered = HashSet<String>().apply { addAll(best.keys); addAll(pinned.keys) }
+            val live = channels.filter { !isVodEntry(it.url) }
+            val groups = live.groupBy { it.group.ifBlank { "No group" } }
+                .filterValues { it.size >= 8 }
+                .map { (g, list) -> com.nuvio.tv.livetv.model.GuideHealth.GroupLine(g, list.size, list.count { it.key in covered }) }
+                .sortedBy { it.covered.toDouble() / it.total }
+                .take(8)
+            val missing = live.filter { c ->
+                c.key !in covered && c.key !in overrides &&
+                    (c.group.contains("sport", ignoreCase = true) || c.name.contains("sport", ignoreCase = true))
+            }
+            val runs = LinkedHashMap<String, MutableList<LiveChannel>>()
+            missing.forEach { c -> runs.getOrPut(c.name.lowercase().replace(Regex("\\d+"), "#")) { ArrayList() } += c }
+            val missingNames = runs.values.take(14).map { r -> r.first().name + if (r.size > 1) " x${r.size}" else "" }
+            com.nuvio.tv.livetv.model.GuideHealthStore.save(
+                context.filesDir,
+                com.nuvio.tv.livetv.model.GuideHealth(
+                    at = System.currentTimeMillis(),
+                    total = live.size,
+                    covered = live.count { it.key in covered },
+                    guides = glance.map { g ->
+                        com.nuvio.tv.livetv.model.GuideHealth.GuideLine(
+                            g.name, !g.auto, g.channels, g.withListings, best.values.count { it.sourceId == g.fileId }
+                        )
+                    },
+                    groups = groups,
+                    missingSports = missingNames
+                )
+            )
+        }
         // Channels with no guide at all, each with the closest guide channel found (by shared words),
         // so a missed match can be told apart from a channel no guide has.
         runCatching {

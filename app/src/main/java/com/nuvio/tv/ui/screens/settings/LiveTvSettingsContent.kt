@@ -138,6 +138,7 @@ private sealed interface LiveDialog {
     data object PosterTest : LiveDialog
     data object ButtonTester : LiveDialog
     data object LoadReport : LiveDialog
+    data object GuideHealth : LiveDialog
     data object HomeRowSource : LiveDialog
     data object HomeRowTitle : LiveDialog
     data class ConfirmDeletePlaylist(val source: PlaylistSource) : LiveDialog
@@ -1312,11 +1313,16 @@ fun LiveTvSettingsContent(
                 val crashContext = androidx.compose.ui.platform.LocalContext.current
                 LiveSection(
                     title = "Help",
-                    summary = "Crash report · Start-up report",
+                    summary = "Guide health · Crash report · Start-up report",
                     icon = Icons.AutoMirrored.Filled.Help,
                     open = "help" in open,
                     onToggle = { toggle("help") }
                 ) {
+                    SettingsActionRow(
+                        "Guide Health",
+                        "How many channels have a TV guide, which guides help, and which sports channels have none",
+                        onClick = { dialog = LiveDialog.GuideHealth }
+                    )
                     SettingsActionRow(
                         "Crash Report",
                         "The last time the app crashed, froze or was closed. Scan the code with your phone to send it.",
@@ -1534,6 +1540,7 @@ fun LiveTvSettingsContent(
         )
         LiveDialog.ButtonTester -> com.nuvio.tv.livetv.ui.RemoteButtonTester(onClose = close)
         LiveDialog.LoadReport -> com.nuvio.tv.livetv.ui.LoadReportDialog(onDismiss = close)
+        LiveDialog.GuideHealth -> com.nuvio.tv.livetv.ui.GuideHealthDialog(onDismiss = close)
         LiveDialog.PosterTest -> {
             val result by viewModel.posterTest.collectAsStateWithLifecycle()
             if (result == null) {
