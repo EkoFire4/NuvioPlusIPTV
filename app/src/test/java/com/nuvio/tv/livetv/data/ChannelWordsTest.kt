@@ -53,4 +53,20 @@ class ChannelWordsTest {
         // No country given: the word stays, so "Something UK" isn't quietly changed.
         assertEquals("somethinguk", ChannelNameCleaner.clean("Something UK Extra".replace(" Extra", "")).key)
     }
+
+    @Test
+    fun tagBarCanBeAnyBarGlyph() {
+        val guide = ChannelNameCleaner.clean("TNT Sports 1")
+        for (bar in listOf("|", "\u2502", "\u2503", "\u00A6")) {
+            val ch = ChannelNameCleaner.clean("UCL$bar TNT SPORTS 1 HD [UK]")
+            assertTrue("bar $bar", ChannelNameCleaner.same(ch, guide))
+        }
+    }
+
+    @Test
+    fun providerTyposAreFixed() {
+        val ch = ChannelNameCleaner.clean("UK| SKY SPORTS PREMIER LEAUGE 50FPS")
+        val guide = ChannelNameCleaner.clean("Sky Sports Premier League")
+        assertTrue(ChannelNameCleaner.same(ch, guide))
+    }
 }

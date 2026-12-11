@@ -48,7 +48,9 @@ internal object ChannelNameCleaner {
     /** A country written in square brackets, "TNT SPORTS 1 HD [UK]". */
     private val BRACKET_COUNTRY = Regex("""\[\s*(uk|gb|us|usa|ie|de|fr|es|it|nl|pt|pl|se|tr|gr)\s*]""")
     /** A competition or group tag in front of the name, "UCL| TNT SPORTS 1". */
-    private val TAG_PREFIX = Regex("""^[^a-z0-9]*[a-z0-9]{2,6}\s*\|\s*""")
+    private val TAG_PREFIX = Regex("""^[^a-z0-9]*[a-z0-9]{2,6}\s*[^a-z0-9\s+&\[(]\s*""")
+
+    private val TYPOS = mapOf("leauge" to "league", "legue" to "league", "leage" to "league", "premiere" to "premier", "chmpions" to "champions")
 
     private val MARKS = Regex("\\p{M}+")
     private val BRACKETED = Regex("""\[[^\]]*]|\([^)]*\)""")
@@ -91,6 +93,8 @@ internal object ChannelNameCleaner {
         }
         s = s.replace(BRACKETED, " ").replace(NOISE, " ").replace("+", " plus ").replace("&", " and ")
         var words = s.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        // Providers' own typos for common words ("PREMIER LEAUGE").
+        words = words.map { TYPOS[it] ?: it }
         // "Auto Motor Sport Channel" is "Auto Motor Sport" in the guide; "Disney Channel" keeps it.
         if (words.size > 2 && words.last() == "channel") words = words.dropLast(1)
         // "Racing TV UK" is "Racing TV" in the guide; only when a country is already known to be British.
