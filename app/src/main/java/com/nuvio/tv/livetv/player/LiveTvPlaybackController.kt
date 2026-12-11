@@ -548,6 +548,7 @@ class LiveTvPlaybackController @Inject constructor(
         archiveWallMapped = false
         if (currentChannel?.key != channel.key) {
             neverStartedCount = 0
+            midStreamStalls.clear()
             audioHandled = false
             audioPrefPending = true
             captionsHandled = false
@@ -820,6 +821,15 @@ class LiveTvPlaybackController @Inject constructor(
         }
         Log.w(TAG, "Stream stalled on ${ch.name}; reloading")
         if (!archive && awaitingFrame && ++neverStartedCount >= 2 && onLiveFailure?.invoke(ch.key) == true) return
+        // Stalling over and over mid-stream (a busy provider on a big night): reloading the same link
+        // doesn't help, so after a couple of stalls in a few minutes move to another source.
+        if (!archive) {
+            midStreamStalls += now
+            if (com.nuvio.tv.livetv.data.SourceTrouble.shouldSwitch(midStreamStalls, now) && onLiveFailure?.invoke(ch.key) == true) {
+                midStreamStalls.clear()
+                return
+            }
+        }
         com.nuvio.tv.livetv.model.LiveTvLoadReport.add(
             "Channel ${ch.name} " + (if (awaitingFrame) "never started (nothing came in for ${STALL_MS / 1000}s)" else "stalled") +
                 "; reloading · ${redact(currentUrl ?: ch.url)}"
@@ -1549,6 +1559,8 @@ class LiveTvPlaybackController @Inject constructor(
     var onLiveFailure: ((channelKey: String) -> Boolean)? = null
     /** Times the channel playing sat loading with nothing coming in. */
     private var neverStartedCount = 0
+    /** Clock times of this channel's stalls while it was playing (see [checkStall]). */
+    private val midStreamStalls = ArrayList<Long>()
 
     private fun scheduleReconnect(reason: String, error: PlaybackException? = null) {
         val attempt = _state.value.reconnectAttempt + 1

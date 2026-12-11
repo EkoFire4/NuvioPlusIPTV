@@ -189,6 +189,7 @@ class LiveTvPreferences @Inject constructor(
         val epgOverrides = stringPreferencesKey("epg_overrides")
         /** Channel key → PictureShape name, for channels set away from Auto. */
         val pictureShapes = stringPreferencesKey("picture_shapes")
+        val sourceTrouble = stringPreferencesKey("source_trouble")
         /** Sports: settings and channel fixes (shared by every profile), as JSON. */
         val sports = stringPreferencesKey("sports")
         /** Sports: the teams, leagues and names you follow, and game reminders (per profile), as JSON. */
@@ -660,6 +661,17 @@ class LiveTvPreferences @Inject constructor(
 
     /** Picture shape chosen per channel (channels left on Auto aren't listed). */
     val pictureShapes: Flow<Map<String, String>> = store.data.map { decodeStringMap(it[Keys.pictureShapes]) }
+
+    /** Channels that stalled or wouldn't play lately ("channelKey|epochMs"); this device only. */
+    val sourceTrouble: Flow<List<String>> = store.data.map { decodeStringList(it[Keys.sourceTrouble]) }.distinctUntilChanged()
+
+    suspend fun recordTrouble(channelKey: String) {
+        store.edit { p ->
+            p[Keys.sourceTrouble] = encodeStringList(
+                SourceTrouble.add(decodeStringList(p[Keys.sourceTrouble]), channelKey, System.currentTimeMillis())
+            )
+        }
+    }
 
     // ---------- Sports ----------
     // Kept with Live TV's settings so Google Drive sync carries them to your other TVs too.
@@ -1194,7 +1206,7 @@ class LiveTvPreferences @Inject constructor(
     private companion object {
         const val EPG_SEP = "\u0001"
         /** Per-TV keys that Google Drive sync never copies. */
-        private val SYNC_EXCLUDED_BASE = setOf("last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "channel_quality", "developer_tools", "recording_storage")
+        private val SYNC_EXCLUDED_BASE = setOf("last_channel", "previous_channel", "last_group", "recent", "on_demand_imports", "source_trouble", "channel_quality", "developer_tools", "recording_storage")
         private val PROFILE_SUFFIX = Regex("""_p\d+$""")
         /** Also matches each profile's own copy ("recent_p2"). */
         val SYNC_EXCLUDED = object : AbstractSet<String>() {

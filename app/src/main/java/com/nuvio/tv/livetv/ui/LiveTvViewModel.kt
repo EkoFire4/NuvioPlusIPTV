@@ -191,6 +191,8 @@ class LiveTvViewModel @Inject constructor(
     /** Channels by backup name (see [backupName]); null until first worked out. Declared before
      *  init, which fills it in the background. */
     @Volatile private var backupIndex: Map<String, List<LiveChannel>>? = null
+    /** Channels that struggled lately (see SourceTrouble); filled in the background. */
+    @Volatile private var troubleLog: List<String> = emptyList()
 
     init {
         // A provider whose catch-up only works as TS: ask for TS for a week (saves a failed
@@ -198,6 +200,7 @@ class LiveTvViewModel @Inject constructor(
         // another week of TS, and so on.
         // A channel that won't play: another channel by the same name, if there is one.
         playback.onLiveFailure = { key -> switchToBackup(key) }
+        viewModelScope.launch { prefs.sourceTrouble.collect { troubleLog = it } }
         // Channels by their "backup name", worked out away from the screen whenever the list
         // changes: looking through every channel when one failed ran on the main thread and,
         // with a big playlist, froze the app until Android closed it.
@@ -336,6 +339,8 @@ class LiveTvViewModel @Inject constructor(
         val failed = playback.playingChannel?.takeIf { it.key == failedKey }
             ?: repository.channels.value.firstOrNull { it.key == failedKey } ?: return false
         backupTried += failedKey
+        // Remember it: a backup that stalled before goes to the back of the line next time.
+        val trouble = com.nuvio.tv.livetv.data.SourceTrouble.counts(troubleLog, System.currentTimeMillis())
         val name = backupName(failed.name)
         if (name.length < 2) return false
         val s = settings.value
@@ -345,8 +350,9 @@ class LiveTvViewModel @Inject constructor(
             // Local stations: "FOX (WNYW)" isn't a backup for "FOX (KTTV)".
             .filter { c -> val a = stationNote(failed.name); val b = stationNote(c.name); a == null || b == null || a == b }
             .filter { !com.nuvio.tv.livetv.parental.ParentalControls.isLocked(it.groupId, it.group, s, user.lockedGroups) }
-            .sortedBy { if (it.sourceId != failed.sourceId) 0 else 1 }
+            .sortedWith(compareBy({ trouble[it.key] ?: 0 }, { if (it.sourceId != failed.sourceId) 0 else 1 }))
             .firstOrNull() ?: return false
+        viewModelScope.launch { prefs.recordTrouble(failedKey) }
         com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Channel ${failed.name} won't play: switched to ${pick.name} (${pick.group})")
         com.nuvio.tv.livetv.record.LiveTvNotice.show("${failed.name} isn't working right now. Switched to ${pick.name} from ${pick.group}.")
         switchingToBackup = true
