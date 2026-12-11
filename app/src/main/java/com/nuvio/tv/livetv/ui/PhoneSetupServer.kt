@@ -22,7 +22,11 @@ internal data class PhonePlaylist(
  * A page on your home network for typing a playlist login on your phone. It runs only while the
  * QR code is on screen, answers only at the secret address in that code, and takes one login.
  */
-internal class PhoneSetupServer(private val onPlaylist: (PhonePlaylist) -> Unit) : NanoHTTPD(0) {
+internal class PhoneSetupServer(
+    /** True: the page asks only for a TV guide address (Add Guide From Phone). */
+    private val epgOnly: Boolean = false,
+    private val onPlaylist: (PhonePlaylist) -> Unit
+) : NanoHTTPD(0) {
 
     val path: String = "/" + UUID.randomUUID().toString().replace("-", "").take(16)
     private val used = AtomicBoolean(false)
@@ -34,7 +38,9 @@ internal class PhoneSetupServer(private val onPlaylist: (PhonePlaylist) -> Unit)
         runCatching { session.parseBody(HashMap()) }.onFailure { return page(form("That didn't arrive. Try again.")) }
         fun field(key: String) = session.parameters[key]?.firstOrNull().orEmpty().trim()
         val playlist = PhonePlaylist(field("name"), field("url"), field("server"), field("username"), field("password"), field("epg"))
-        if (!playlist.isComplete) return page(form("Fill in the server, username and password, or a playlist address."))
+        if (epgOnly) {
+            if (!playlist.epgUrl.startsWith("http", ignoreCase = true)) return page(form("Paste the guide address, starting with http."))
+        } else if (!playlist.isComplete) return page(form("Fill in the server, username and password, or a playlist address."))
         if (used.compareAndSet(false, true)) onPlaylist(playlist)
         return page("<h1>Sent to your TV</h1><p>You can close this page.</p>")
     }
@@ -51,7 +57,15 @@ internal class PhoneSetupServer(private val onPlaylist: (PhonePlaylist) -> Unit)
     private fun input(name: String, hint: String, type: String = "text") =
         "<input name='$name' type='$type' placeholder='$hint' autocapitalize='off' autocorrect='off'>"
 
-    private fun form(problem: String): String =
+    private fun form(problem: String): String = if (epgOnly) epgForm(problem) else playlistForm(problem)
+
+    private fun epgForm(problem: String): String =
+        "<h1>Add a TV guide</h1>" + (if (problem.isEmpty()) "" else "<p>$problem</p>") +
+            "<form method='post' accept-charset='utf-8'>" + input("name", "Name (optional)") +
+            input("epg", "XMLTV address, e.g. https://…/guide.xml.gz") +
+            "<button type='submit'>Send to TV</button></form>"
+
+    private fun playlistForm(problem: String): String =
         "<h1>Add your playlist</h1>" + (if (problem.isEmpty()) "" else "<p>$problem</p>") +
             "<form method='post' accept-charset='utf-8'>" + input("name", "Name (optional)") +
             "<h3>Xtream Codes login</h3>" + input("server", "Server, e.g. http://host:port") +

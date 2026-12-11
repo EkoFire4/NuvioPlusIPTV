@@ -104,6 +104,7 @@ private sealed interface LiveDialog {
     data object AddM3u : LiveDialog
     data object AddXtream : LiveDialog
     data object AddFromPhone : LiveDialog
+    data object AddEpgFromPhone : LiveDialog
     data object AddEpg : LiveDialog
     data class PlaylistActions(val source: PlaylistSource) : LiveDialog
     data class EditPlaylist(val source: PlaylistSource) : LiveDialog
@@ -323,6 +324,12 @@ fun LiveTvSettingsContent(
                             onClick = { dialog = LiveDialog.EpgActions(e) }
                         )
                     }
+                    SettingsActionRow(
+                        title = "Add Guide From Phone",
+                        subtitle = "Scan a code and paste the guide link on your phone instead of typing it with the remote.",
+                        leadingIcon = Icons.Default.Add,
+                        onClick = { dialog = LiveDialog.AddEpgFromPhone }
+                    )
                     SettingsActionRow(
                         title = "Add EPG Source",
                         subtitle = "Extra TV listings from an XMLTV link (ending in .xml or .xml.gz). Guides linked in your playlists load by themselves.",
@@ -1383,6 +1390,15 @@ fun LiveTvSettingsContent(
             },
             onCancel = close
         )
+        LiveDialog.AddEpgFromPhone -> PhoneSetupDialog(
+            epgOnly = true,
+            onPlaylist = { p ->
+                viewModel.addEpg(p.name.ifBlank { "Guide" }, p.epgUrl)
+                com.nuvio.tv.livetv.record.LiveTvNotice.show("Guide added from your phone")
+                close()
+            },
+            onCancel = close
+        )
         LiveDialog.AddXtream -> SourceFormDialog(
             title = "Add Xtream Codes login",
             fields = listOf(
@@ -1868,7 +1884,11 @@ private fun DriveSyncCard(
 }
 
 @Composable
-private fun PhoneSetupDialog(onPlaylist: (com.nuvio.tv.livetv.ui.PhonePlaylist) -> Unit, onCancel: () -> Unit) {
+private fun PhoneSetupDialog(
+    onPlaylist: (com.nuvio.tv.livetv.ui.PhonePlaylist) -> Unit,
+    onCancel: () -> Unit,
+    epgOnly: Boolean = false
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val cancelFocus = remember { FocusRequester() }
     val send by androidx.compose.runtime.rememberUpdatedState(onPlaylist)
@@ -1876,7 +1896,7 @@ private fun PhoneSetupDialog(onPlaylist: (com.nuvio.tv.livetv.ui.PhonePlaylist) 
     var failed by remember { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(Unit) {
         val main = android.os.Handler(android.os.Looper.getMainLooper())
-        val server = com.nuvio.tv.livetv.ui.PhoneSetupServer { playlist -> main.post { send(playlist) } }
+        val server = com.nuvio.tv.livetv.ui.PhoneSetupServer(epgOnly) { playlist -> main.post { send(playlist) } }
         val ip = com.nuvio.tv.core.server.DeviceIpAddress.get(context)
         val started = ip != null && runCatching { server.start() }.isSuccess
         if (started) address = "http://$ip:${server.listeningPort}${server.path}" else failed = true
@@ -1893,9 +1913,10 @@ private fun PhoneSetupDialog(onPlaylist: (com.nuvio.tv.livetv.ui.PhonePlaylist) 
     val qrBitmap = remember(url) {
         url?.let { runCatching { com.nuvio.tv.core.qr.QrCodeGenerator.generate(it, 420, margin = 1) }.getOrNull() }
     }
-    NuvioDialog(onDismiss = onCancel, title = "Add From Your Phone", width = 560.dp) {
+    NuvioDialog(onDismiss = onCancel, title = if (epgOnly) "Add Guide From Your Phone" else "Add From Your Phone", width = 560.dp) {
         Text(
             text = if (failed) "Couldn't start. Check this TV is connected to your home network."
+            else if (epgOnly) "With your phone on the same Wi-Fi as this TV (VPN off), scan the code and paste the guide link."
             else "With your phone on the same Wi-Fi as this TV (VPN off), scan the code and type your login.",
             style = MaterialTheme.typography.bodyMedium,
             color = NuvioTheme.colors.TextSecondary,
