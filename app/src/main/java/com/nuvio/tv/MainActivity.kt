@@ -1194,7 +1194,7 @@ open class MainActivity : ComponentActivity() {
                                     add(DrawerItem(route = Screen.LiveTv.route, label = "Live TV", icon = Icons.Default.LiveTv))
                                 }
                                 if (sportsInSidebar) {
-                                    add(DrawerItem(route = Screen.Sports.route, label = "Sports", icon = Icons.Default.EmojiEvents))
+                                    add(DrawerItem(route = Screen.Sports.route, label = "Sports Centre", icon = Icons.Default.EmojiEvents))
                                 }
                                 if (onDemandInSidebar) {
                                     add(DrawerItem(route = Screen.OnDemand.route, label = "On Demand", icon = Icons.Default.VideoLibrary))
@@ -1948,8 +1948,11 @@ private fun LegacySidebarButton(
 ) {
     var isFocused by remember { mutableStateOf(false) }
     val itemShape = NuvioTheme.shapes.navItem
+    val calm = isMenuEntry(iconRes, icon)
     val backgroundColor by animateColorAsState(
         targetValue = when {
+            calm && isFocused -> MenuFocus
+            calm && expanded && selected -> Color.White.copy(alpha = 0.08f)
             isFocused -> NuvioTheme.colors.FocusBackground
             expanded && selected -> NuvioTheme.colors.Secondary
             else -> Color.Transparent
@@ -1958,6 +1961,9 @@ private fun LegacySidebarButton(
     )
     val contentColor by animateColorAsState(
         targetValue = when {
+            calm && isFocused -> MenuFocusInk
+            calm && selected -> MenuCurrent
+            calm -> MenuIdle
             isFocused -> NuvioTheme.colors.TextPrimary
             expanded && selected -> NuvioTheme.colors.OnSecondary
             else -> NuvioTheme.colors.TextSecondary
@@ -1966,6 +1972,9 @@ private fun LegacySidebarButton(
     )
     val iconTint by animateColorAsState(
         targetValue = when {
+            calm && isFocused -> MenuFocusInk
+            calm && selected -> MenuCurrent
+            calm -> MenuIdle
             isFocused -> NuvioTheme.colors.TextPrimary
             expanded && selected -> NuvioTheme.colors.OnSecondary
             selected -> NuvioTheme.colors.Secondary
@@ -1974,7 +1983,7 @@ private fun LegacySidebarButton(
         },
         label = "legacySidebarItemIconTint"
     )
-    val selectedCollapsedIconBrush = if (selected && !expanded) {
+    val selectedCollapsedIconBrush = if (selected && !expanded && !calm) {
         NuvioTheme.palette.accentBrush()
     } else {
         null
@@ -2004,7 +2013,10 @@ private fun LegacySidebarButton(
         border = CardDefaults.border(
             border = androidx.tv.material3.Border.None,
             focusedBorder = androidx.tv.material3.Border(
-                border = androidx.compose.foundation.BorderStroke(NuvioStrokes.tokens.thin, Color.Transparent),
+                border = androidx.compose.foundation.BorderStroke(
+                    NuvioStrokes.tokens.thin,
+                    Color.Transparent
+                ),
                 shape = itemShape
             )
         ),
@@ -2014,6 +2026,7 @@ private fun LegacySidebarButton(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .currentPageBar(calm && selected)
                 .semantics {
                     contentDescription = label
                     role = Role.Tab

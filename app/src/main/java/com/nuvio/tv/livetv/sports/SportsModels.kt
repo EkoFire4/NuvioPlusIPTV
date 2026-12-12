@@ -197,7 +197,9 @@ data class SportsSettings(
     /** A team ("family|team id", see [SportsCatalog.teamFamily]) -> the channel for all its games (a team's own sports network). */
     val teamChannels: Map<String, String> = emptyMap(),
     /** Your own JSON file of "usually shown on" channels, overriding the built-in guesses. Optional. */
-    val broadcastRulesUrl: String = ""
+    val broadcastRulesUrl: String = "",
+    /** The language you want to hear ("en", "de"…); channels in it are listed first. "" = no preference. */
+    val language: String = "en"
 ) {
     fun toJson(): String = JSONObject()
         .put("showInSidebar", showInSidebar)
@@ -217,6 +219,7 @@ data class SportsSettings(
         .put("blocked", JSONArray(blocked.toList()))
         .put("teamChannels", JSONObject(teamChannels as Map<*, *>))
         .put("broadcastRulesUrl", broadcastRulesUrl)
+        .put("language", language)
         .toString()
 
     companion object {
@@ -243,7 +246,8 @@ data class SportsSettings(
                     eventChannels = o.optJSONObject("eventChannels").stringMap(),
                     blocked = o.optJSONArray("blocked").strings().toSet(),
                     teamChannels = o.optJSONObject("teamChannels").stringMap(),
-                    broadcastRulesUrl = o.optString("broadcastRulesUrl", "")
+                    broadcastRulesUrl = o.optString("broadcastRulesUrl", ""),
+                    language = o.optString("language", d.language)
                 )
             }.getOrDefault(SportsSettings())
         }
@@ -346,7 +350,9 @@ data class SportsFollows(
                 }.orEmpty()
                 SportsFollows(
                     teams = teams,
-                    leagues = emptySet(),
+                    // Kept as saved: loading used to empty this list, so a followed league's games
+                    // never counted as yours and the Follow button never changed.
+                    leagues = o.optJSONArray("leagues").strings().toSet(),
                     words = o.optJSONArray("words").strings(),
                     reminders = reminders,
                     setUp = o.optBoolean("setUp", false),

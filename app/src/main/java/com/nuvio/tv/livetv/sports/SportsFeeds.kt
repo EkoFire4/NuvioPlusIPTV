@@ -27,7 +27,29 @@ internal class SportsFeeds {
         .retryOnConnectionFailure(true)
         .build()
 
+    /** Set once ESPN's usual address has refused us and its other one has answered. */
+    @Volatile private var useEspnWeb = false
+
+    /**
+     * ESPN refuses some addresses (VPN servers, usually) with 403: its web address, which serves
+     * the same data, is tried then, and kept for as long as it keeps answering.
+     */
     private fun get(url: String): String {
+        if (!url.startsWith(ESPN_HOST)) return fetch(url)
+        val web = ESPN_WEB_HOST + url.removePrefix(ESPN_HOST)
+        val preferred = if (useEspnWeb) web else url
+        val other = if (useEspnWeb) url else web
+        return try {
+            fetch(preferred)
+        } catch (e: java.io.IOException) {
+            if (e.message != "HTTP 403") throw e
+            val answer = runCatching { fetch(other) }.getOrElse { throw e }
+            useEspnWeb = other == web
+            answer
+        }
+    }
+
+    private fun fetch(url: String): String {
         val req = Request.Builder().url(url)
             .header("Accept", "application/json")
             .header("User-Agent", "Mozilla/5.0 (Linux; Android 12; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36")
@@ -86,6 +108,8 @@ internal class SportsFeeds {
 
     companion object {
         private const val ESPN = "https://site.api.espn.com/apis/site/v2/sports/"
+        private const val ESPN_HOST = "https://site.api.espn.com/"
+        private const val ESPN_WEB_HOST = "https://site.web.api.espn.com/"
         const val DATA_URL = "https://raw.githubusercontent.com/homelessbrian/nuvio-data/main/"
         const val WRESTLING_URL = DATA_URL + "wrestling.json"
 

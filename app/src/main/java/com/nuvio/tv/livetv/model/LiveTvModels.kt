@@ -229,6 +229,8 @@ data class LiveTvSettings(
     val epgRefreshHours: Int = 12,
     val epgPastHours: Int = 24,
     val epgFutureDays: Int = 3,
+    /** Fetch free guides for the countries named in your channels (see AutoGuides). */
+    val autoGuides: Boolean = true,
     val use24HourClock: Boolean = false,
     val autoReconnect: Boolean = true,
     /** A channel that won't play: switch to another channel by the same name (from another group or playlist). */
@@ -313,6 +315,8 @@ data class LiveTvSettings(
     val showPlaylistInInfo: Boolean = true,
     /** The vertical line marking the current time in the guide. */
     val showNowLine: Boolean = true,
+    /** The softer, rounder guide look (cells without outlines, a lifted highlight). Off: the classic look. */
+    val modernGuide: Boolean = true,
     /** Send Dolby / DTS audio untouched to the TV or speaker (off: the app decodes it). */
     val audioPassthrough: Boolean = true,
     /** Show posters for what's on; off: just the channel logo (no poster lookups at all). */

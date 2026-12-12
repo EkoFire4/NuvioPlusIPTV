@@ -27,7 +27,7 @@ internal class SportsMatcher(private val db: EpgDatabase) {
         val shiftMs: Long,
         val settings: SportsSettings,
         val now: Long,
-        /** Which channels usually show a league, for events ESPN gives no broadcaster for. */
+        /** Which channels usually show a league, offered alongside any broadcaster ESPN names. */
         val broadcastRules: Map<String, List<String>> = emptyMap()
     )
 
@@ -108,14 +108,18 @@ internal class SportsMatcher(private val db: EpgDatabase) {
             }
         }
 
-        // ---- 3. The network ESPN lists, with a sports show on at the time (and, where ESPN gave
-        // no broadcaster, your league rules' guess -- a POSSIBLE at best, never a CONFIRMED).
+        // ---- 3. The network ESPN lists, with a sports show on at the time, plus your league
+        // rules' channels -- a POSSIBLE at best, never a CONFIRMED. The rules apply even when
+        // ESPN names a broadcaster: that is usually the American one.
         val ruleGuess = HashSet<String>()
         val networkEvents = teamEvents.filter { it.startMs > input.now - 5 * HOUR }.mapNotNull { ev ->
-            if (ev.broadcasts.isNotEmpty()) return@mapNotNull ev
-            val guess = input.broadcastRules[ev.leagueId] ?: return@mapNotNull null
-            ruleGuess += ev.id
-            ev.copy(broadcasts = guess)
+            val listed = ev.broadcasts.map { networkKey(it) }.toSet()
+            val guess = (input.broadcastRules[ev.leagueId].orEmpty() + SaturdayThreePm.extraNetworks(ev.leagueId, ev.startMs))
+                .distinct()
+                .filter { networkKey(it) !in listed }
+            guess.forEach { ruleGuess += ev.id + "|" + networkKey(it) }
+            val all = ev.broadcasts + guess
+            if (all.isEmpty()) null else ev.copy(broadcasts = all)
         }
         val candidates = HashMap<String, List<LiveChannel>>()
         networkEvents.flatMap { it.broadcasts }.map { networkKey(it) }.distinct().forEach { n ->
@@ -143,8 +147,11 @@ internal class SportsMatcher(private val db: EpgDatabase) {
                         .map { ch ->
                             val p = onNow[ch.key]
                             val showText = p?.let { norm(it.title + " " + (it.episode ?: "")) }
+                            // No guide for this channel, or only a filler line: go by its name.
+                            val blank = p == null || norm(p.title).trim() in BLANK_LISTINGS ||
+                                nameNorm(p.title).trim() == nameNorm(ch.name).trim()
                             val score = when {
-                                p == null -> if (keys.size < 400 && national) 45 else 0
+                                blank -> if (n in SPORTS_BRANDS || (keys.size < 400 && national)) 45 else 0
                                 // The guide says it's a different game: not this one.
                                 terms[ev.id]?.otherGame(showText!!) == true -> 0
                                 sporty.any { hasWord(norm(p.title), it) } && SportsCatalog.NOT_LIVE_WORDS.none { hasWord(norm(p.title), it) } ->
@@ -157,8 +164,9 @@ internal class SportsMatcher(private val db: EpgDatabase) {
                         .sortedByDescending { qualityRank(input.quality[it.first.key] ?: nameQuality(it.first.name)) }
                         .take(if (national) 4 else 6)
                         .forEach { (ch, score, p) ->
-                            val capped = if (ev.id in ruleGuess) minOf(score, 55) else score
-                            add(ev.id, ch.key, capped, if (ev.id in ruleGuess) "Usually on $b" else "$b listed by ESPN", p)
+                            val guessed = ev.id + "|" + n in ruleGuess
+                            val capped = if (guessed) minOf(score, 55) else score
+                            add(ev.id, ch.key, capped, if (guessed) "Usually on $b" else "$b listed by ESPN", p)
                             byNetwork++
                         }
                 }
@@ -190,7 +198,7 @@ internal class SportsMatcher(private val db: EpgDatabase) {
                     )
                 }
             if (list.isEmpty()) continue
-            out[eventId] = sortMatches(list, input.settings.bestChannelFirst).take(8)
+            out[eventId] = sortMatches(list, input.settings.bestChannelFirst, input.settings.language).take(40)
         }
         val summary = "Sports: ${wanted.size} games and events in the next day or so · channels found for ${out.size} " +
             "(guide $byGuide, channel names $byName, networks $byNetwork)"
@@ -429,6 +437,12 @@ internal class SportsMatcher(private val db: EpgDatabase) {
         /** A network as we key it ("ESPN+" -> "espn plus", "USA Net" -> "usa net"). */
         fun networkKey(name: String): String = norm(name.replace("+", " plus ")).trim()
 
+        /** Sports channels worth offering by name alone when your guide has nothing for them. */
+        private val SPORTS_BRANDS = setOf("sky sports", "tnt sports", "premier sports", "laliga tv")
+
+        /** Listing titles that say nothing about what is on. */
+        private val BLANK_LISTINGS = setOf("no information", "no info", "programming", "no data", "no epg", "to be announced")
+
         /** Networks that show the same thing everywhere (no local stations). */
         private val NATIONAL = setOf(
             "espn", "espn2", "espnu", "espnews", "espn plus", "espn deportes", "fs1", "fs2", "nfl net", "nfl network", "nfln",
@@ -461,6 +475,7 @@ internal class SportsMatcher(private val db: EpgDatabase) {
             "mlb net" to listOf("mlb network", "mlb net"),
             "mlb network" to listOf("mlb network", "mlb net"),
             "tnt" to listOf("tnt"),
+            "tnt sports" to listOf("tnt sports", "tnt sport"),
             "tbs" to listOf("tbs"),
             "trutv" to listOf("trutv", "tru tv"),
             "usa net" to listOf("usa network", "usa net"),
@@ -519,7 +534,39 @@ internal class SportsMatcher(private val db: EpgDatabase) {
             "4K" -> 4; "FHD" -> 3; "HD" -> 2; "SD" -> 1; else -> 2
         }
 
-        fun sortMatches(list: List<ChannelMatch>, bestFirst: Boolean): List<ChannelMatch> {
+        private val LANGUAGE_WORDS: Map<String, List<String>> = mapOf(
+            "en" to listOf("uk", "gb", "usa", "us", "ie", "ca", "au", "nz", "za", "eng", "english", "en", "britain", "ireland"),
+            "de" to listOf("de", "deu", "ger", "german", "deutsch", "at", "ch", "dazn de"),
+            "fr" to listOf("fr", "fra", "french", "francais", "be fr"),
+            "es" to listOf("es", "esp", "spanish", "espanol", "mx", "latino", "latam"),
+            "it" to listOf("it", "ita", "italian", "italiano"),
+            "nl" to listOf("nl", "dutch", "nederland", "be nl", "viaplay nl", "ziggo"),
+            "pt" to listOf("pt", "por", "portuguese", "br", "brasil", "brazil"),
+            "tr" to listOf("tr", "turkish", "turkiye", "turkey"),
+            "ar" to listOf("ar", "arabic", "mena", "bein ar", "ksa", "uae"),
+            "pl" to listOf("pl", "polish", "polska")
+        )
+
+        /** The language a channel is probably in, from its name and group; null when nothing says. */
+        fun channelLanguage(ch: LiveChannel): String? {
+            val text = norm(ch.group + " " + ch.name)
+            var best: String? = null
+            for ((lang, words) in LANGUAGE_WORDS) if (words.any { hasWord(text, it) }) {
+                // A name that mentions two languages is unclear.
+                if (best != null && best != lang) return null
+                best = lang
+            }
+            return best
+        }
+
+        /** 2 = in your language, 1 = nothing says, 0 = in another one. */
+        private fun languageRank(ch: LiveChannel, want: String): Int {
+            if (want.isBlank()) return 1
+            val l = channelLanguage(ch) ?: return 1
+            return if (l == want) 2 else 0
+        }
+
+        fun sortMatches(list: List<ChannelMatch>, bestFirst: Boolean, language: String = ""): List<ChannelMatch> {
             fun band(score: Int) = when {
                 score >= 150 -> 3
                 score >= 80 -> 2
@@ -528,10 +575,11 @@ internal class SportsMatcher(private val db: EpgDatabase) {
             }
             return if (bestFirst) list.sortedWith(
                 compareByDescending<ChannelMatch> { band(it.score) }
+                    .thenByDescending { languageRank(it.channel, language) }
                     .thenByDescending { qualityRank(it.quality) }
                     .thenByDescending { it.score }
                     .thenBy { it.channel.name.length }
-            ) else list.sortedWith(compareByDescending<ChannelMatch> { it.score }.thenBy { it.channel.number })
+            ) else list.sortedWith(compareByDescending<ChannelMatch> { it.score }.thenByDescending { languageRank(it.channel, language) }.thenBy { it.channel.number })
         }
     }
 }

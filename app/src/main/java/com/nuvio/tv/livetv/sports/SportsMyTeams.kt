@@ -42,9 +42,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -135,7 +137,8 @@ internal fun MyTeamsRows(
     jumpToHero: Int = 0,
     onOpen: (SportsEvent) -> Unit,
     onQuickWatch: (SportsEvent) -> Unit,
-    onPick: () -> Unit
+    onPick: () -> Unit,
+    scoresAt: (SportsEvent) -> Long? = { null }
 ) {
     fun playing(ev: SportsEvent) = playingKey != null && matches[ev.id]?.any { it.channel.key == playingKey } == true
     fun channelOf(ev: SportsEvent) = matches[ev.id]?.firstOrNull()?.channel?.name ?: ev.broadcasts.firstOrNull()
@@ -203,6 +206,7 @@ internal fun MyTeamsRows(
             if (hero != null) {
                 HeroCard(
                     ev = hero,
+                    scoresAt = scoresAt(hero),
                     index = heroAt,
                     count = heroes.size,
                     follows = follows,
@@ -474,7 +478,9 @@ internal fun HeroCard(
     modifier: Modifier,
     onStep: (Int) -> Unit,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    /** When the score shown last arrived. */
+    scoresAt: Long? = null
 ) {
     var focused by remember { mutableStateOf(false) }
     val accent = NuvioTheme.colors.Secondary
@@ -491,7 +497,8 @@ internal fun HeroCard(
     val (round, place) = remember(ev.subtitle) { splitSubtitle(ev) }
     Box(
         modifier
-            .sportsFrame(focused, false, accent, radius = 16.dp)
+            // The giant card has a gold edge until the highlight ring takes over.
+            .sportsFrame(focused, big, if (big) SportsLook.MineGold else accent, radius = 16.dp)
             .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { e ->
                 if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -509,7 +516,9 @@ internal fun HeroCard(
             )
     ) {
         // ---- the colours: each team on its half, meeting in the middle
-        if (sides.size == 2) {
+        if (big && sides.size == 2) {
+            CinematicBackdrop(bandColor(teamColor(sides[0].team)), bandColor(teamColor(sides[1].team)))
+        } else if (sides.size == 2) {
             val a = bandColor(teamColor(sides[0].team))
             val b = bandColor(teamColor(sides[1].team))
             Row(Modifier.fillMaxSize()) {
@@ -542,10 +551,10 @@ internal fun HeroCard(
                 val showScore = ev.hasScore && !hideScores
                 val score: @Composable () -> Unit = {
                     Box(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = if (big) 24.dp else 12.dp, vertical = if (big) 8.dp else 4.dp),
+                        Modifier.clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = if (big) 0.2f else 0.45f)).padding(horizontal = if (big) 24.dp else 12.dp, vertical = if (big) 8.dp else 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (showScore) ScoreLabel("${sides[0].score} – ${sides[1].score}", false, if (big) 68.sp else 24.sp)
+                        if (showScore) ScoreLabel("${sides[0].score} – ${sides[1].score}", false, if (big) 76.sp else 24.sp)
                         else LiveText(if (sport.homeFirst) "VS" else "AT", color = Color.White, size = if (big) 36.sp else 14.sp, weight = FontWeight.Black)
                     }
                 }
@@ -589,6 +598,14 @@ internal fun HeroCard(
                 // How sure the match is, and the channel OK-and-hold will play.
                 val best = found.firstOrNull()
                 if (best != null) {
+                    if (big) {
+                        LiveText(
+                            "▶  Hold OK to watch",
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 12.dp, vertical = 4.dp),
+                            color = SportsLook.Ink, size = 12.sp, weight = FontWeight.Black
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
                     SportsBadge(
                         if (best.sure) "CONFIRMED" else "POSSIBLE",
                         if (best.sure) Color.White else Color(0xFF4A3B12),
@@ -600,7 +617,7 @@ internal fun HeroCard(
                     Spacer(Modifier.width(14.dp))
                 }
                 OneLine(
-                    listOfNotNull(league?.name, round, whenLabel(ev, now, use24h, hideScores), place, channel.takeIf { best == null }).joinToString("  ·  "),
+                    listOfNotNull(league?.name, round, whenLabel(ev, now, use24h, hideScores), scoresAt?.takeIf { ev.state == GameState.LIVE }?.let { "Updated " + formatClock(it, use24h) }, place, channel.takeIf { best == null }).joinToString("  ·  "),
                     Color.White, 12.sp, FontWeight.SemiBold, Modifier.weight(1f)
                 )
                 if (count > 1) {
@@ -616,6 +633,41 @@ internal fun HeroCard(
             }
         }
     }
+}
+
+/**
+ * The giant card's backdrop: the two team colours cut on a slant, two floodlight beams, a spotlight
+ * behind each badge, and darkness closing in at the top and bottom like a film frame.
+ */
+@Composable
+private fun CinematicBackdrop(home: Color, away: Color) {
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val w = size.width
+            val h = size.height
+            fun shape(vararg points: Pair<Float, Float>) = Path().apply {
+                moveTo(points[0].first * w, points[0].second * h)
+                points.drop(1).forEach { lineTo(it.first * w, it.second * h) }
+                close()
+            }
+            drawPath(shape(0f to 0f, 0.57f to 0f, 0.43f to 1f, 0f to 1f), home)
+            drawPath(shape(0.57f to 0f, 1f to 0f, 1f to 1f, 0.43f to 1f), away)
+            val beam = Color.White.copy(alpha = 0.07f)
+            drawPath(shape(0.12f to 0f, 0.21f to 0f, 0.44f to 1f, 0.18f to 1f), beam)
+            drawPath(shape(0.79f to 0f, 0.88f to 0f, 0.82f to 1f, 0.56f to 1f), beam)
+            listOf(0.2f, 0.8f).forEach { x ->
+                val centre = Offset(x * w, 0.42f * h)
+                val radius = h * 0.55f
+                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.18f), Color.Transparent), centre, radius), radius, centre)
+            }
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.75f), 0.2f to Color.Transparent,
+                    0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f)
+                )
+            )
+        }
+    )
 }
 
 // ------------------------------------------------------------------ the top bar

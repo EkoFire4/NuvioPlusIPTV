@@ -1379,6 +1379,21 @@ private fun PlaybackNavHost(
                         launchSingleTop = true
                         restoreState = true
                     }
+                },
+                onOpenMultiview = {
+                    navController.navigate(Screen.LiveTvMultiview.route) { launchSingleTop = true }
+                }
+            )
+        }
+
+        composable(Screen.LiveTvMultiview.route) {
+            com.nuvio.tv.livetv.multiview.MultiviewScreen(
+                onBack = {
+                    if (!navController.popBackStack(Screen.LiveTv.route, inclusive = false)) {
+                        navController.navigate(Screen.LiveTv.route) {
+                            popUpTo(Screen.LiveTvMultiview.route) { inclusive = true }
+                        }
+                    }
                 }
             )
         }

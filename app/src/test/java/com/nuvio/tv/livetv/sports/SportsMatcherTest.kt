@@ -90,6 +90,31 @@ class SportsMatcherTest {
         assertEquals("Channel name", found.single().how)
     }
 
+    private fun byRules(event: SportsEvent, channelName: String): List<ChannelMatch> {
+        val db = mockk<EpgDatabase>()
+        every { db.findByWords(any(), any(), any(), any(), any(), any()) } returns emptyList()
+        every { db.range(any(), any(), any(), any(), any()) } returns emptyMap()
+        val input = SportsMatcher.Input(
+            events = listOf(event), channels = listOf(channel("tnt", channelName)), quality = emptyMap(),
+            shiftMs = 0L, settings = SportsSettings(), now = kickoff - 30 * minute,
+            broadcastRules = mapOf(leagueId to listOf("TNT Sports"))
+        )
+        return SportsMatcher(db).match(input).matches[event.id].orEmpty()
+    }
+
+    @Test
+    fun usualChannelIsOfferedWithoutAGuide() {
+        val found = byRules(game, "UK: TNT Sport 1 FHD")
+        assertEquals("Usually on TNT Sports", found.single().how)
+        assertFalse(found.single().sure)
+    }
+
+    @Test
+    fun anAmericanBroadcasterDoesNotHideYourUsualChannel() {
+        val found = byRules(game.copy(broadcasts = listOf("Paramount+")), "UK: TNT Sports 1")
+        assertEquals(listOf("tnt"), found.map { it.channel.key })
+    }
+
     @Test
     fun yourOwnPickComesFirst() {
         val settings = SportsSettings(eventChannels = mapOf(game.id to "extra|$kickoff"))

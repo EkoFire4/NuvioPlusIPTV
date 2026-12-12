@@ -49,6 +49,13 @@ import kotlinx.coroutines.delay
 
 private val REMIND_TIMES = listOf(0, 5, 10, 15, 30, 60)
 
+private val LANGUAGES = listOf(
+    "" to "No preference", "en" to "English", "de" to "German", "fr" to "French", "es" to "Spanish",
+    "it" to "Italian", "nl" to "Dutch", "pt" to "Portuguese", "tr" to "Turkish", "ar" to "Arabic", "pl" to "Polish"
+)
+
+private fun languageLabel(code: String): String = LANGUAGES.firstOrNull { it.first == code }?.second ?: "No preference"
+
 private fun remindLabel(m: Int): String = if (m <= 0) "When it starts" else "$m minutes before"
 
 /** Sports, in Nuvio's settings (next to Live TV). */
@@ -138,6 +145,13 @@ fun SportsSettingsContent(
                         s.onlyOnMyChannels,
                         { update { it.copy(onlyOnMyChannels = !it.onlyOnMyChannels) } }
                     )
+                    SettingsActionRow(
+                        title = "Preferred Language",
+                        subtitle = "Channels that look like they're in this language are listed first for each game. Others stay in the list",
+                        value = languageLabel(s.language),
+                        leadingIcon = Icons.Default.Notifications,
+                        onClick = { dialog = "language" }
+                    )
                     SettingsToggleRow(
                         "Best Channel First",
                         "Puts 4K and FHD channels at the top of each game's list, then the rest",
@@ -221,6 +235,13 @@ fun SportsSettingsContent(
                 SportsCatalog.regions.map { SettingsPickerOption(it.first, it.second) },
             selectedValue = s.region,
             onOptionSelected = { v -> update { it.copy(region = v) }; close() },
+            onDismiss = close
+        )
+        "language" -> SettingsSingleChoiceDialog(
+            title = "Preferred language",
+            options = LANGUAGES.map { SettingsPickerOption(it.first, it.second) },
+            selectedValue = s.language,
+            onOptionSelected = { v -> update { it.copy(language = v) }; close() },
             onDismiss = close
         )
         "remind" -> SettingsSingleChoiceDialog(
