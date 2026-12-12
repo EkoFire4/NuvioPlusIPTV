@@ -29,4 +29,17 @@ class SourceTroubleTest {
         assertEquals(200, log.size)
         assertEquals("k499|499", log.last())
     }
+
+    @Test fun fourKNamesAreHeavy() {
+        assertTrue(SourceTrouble.heavyName("IE| PREMIER SPORTS 1 4K"))
+        assertTrue(SourceTrouble.heavyName("UK| SKY SPORTS UHD"))
+        assertFalse(SourceTrouble.heavyName("UK| SKY SPORTS 1 HD"))
+        assertFalse(SourceTrouble.heavyName("UK| 4KIDS HD"))
+    }
+
+    @Test fun lighterVariantsComeFirstWhenA4kChannelFailed() {
+        assertEquals(1, SourceTrouble.stepDownRank("IE| PREMIER SPORTS 1 4K", "UK| PREMIER SPORTS 1 4K"))
+        assertEquals(0, SourceTrouble.stepDownRank("IE| PREMIER SPORTS 1 4K", "IE| PREMIER SPORTS 1 HD"))
+        assertEquals(0, SourceTrouble.stepDownRank("IE| PREMIER SPORTS 1 HD", "UK| PREMIER SPORTS 1 4K"))
+    }
 }

@@ -1594,12 +1594,8 @@ class LiveTvPlaybackController @Inject constructor(
         return error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
     }
 
-    /** A link for the start-up report, with the username and password hidden. */
-    private fun redact(url: String): String =
-        url.replace(Regex("""(/(?:timeshift|live|movie|series)/)[^/]+/[^/]+/"""), "$1***/***/")
-            .replace(Regex("""(username|password)=[^&]*"""), "$1=***")
-            // Xtream links without "/live": http://host:port/user/pass/123.ts
-            .replace(Regex("""^(https?://[^/]+)/(?!\*\*\*)[^/]+/[^/]+/(\d+(?:\.[A-Za-z0-9]+)?(?:\?.*)?)$"""), "$1/***/***/$2")
+    /** A link for the start-up report, with the account details hidden. */
+    private fun redact(url: String): String = ReportLinks.hide(url)
 
     /**
      * A live channel failed twice in a row (or never started): Live TV may switch to a backup
@@ -1633,10 +1629,23 @@ class LiveTvPlaybackController @Inject constructor(
             val key = currentChannel?.key
             if (key != null && onLiveFailure?.invoke(key) == true) return
         }
+        // Dropping, reconnecting fine, and dropping again (the counter above starts over each time it
+        // plays) used to never switch. Two drops in three minutes now count like two stalls.
+        if (_state.value.catchupTitle == null && attempt == 1) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            midStreamStalls += now
+            if (com.nuvio.tv.livetv.data.SourceTrouble.shouldSwitch(midStreamStalls, now)) {
+                val key = currentChannel?.key
+                if (key != null && onLiveFailure?.invoke(key) == true) {
+                    midStreamStalls.clear()
+                    return
+                }
+            }
+        }
         if (!autoReconnect || attempt > MAX_RECONNECTS) return
         reconnectJob?.cancel()
         reconnectJob = scope.launch {
-            delay((attempt * 2_000L).coerceAtMost(10_000L))
+            delay(if (attempt == 1) 1_000L else (attempt * 2_000L).coerceAtMost(10_000L))
             val ch = currentChannel ?: return@launch
             val url = currentUrl ?: return@launch
             val p = _player ?: return@launch

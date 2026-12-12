@@ -350,7 +350,7 @@ class LiveTvViewModel @Inject constructor(
             // Local stations: "FOX (WNYW)" isn't a backup for "FOX (KTTV)".
             .filter { c -> val a = stationNote(failed.name); val b = stationNote(c.name); a == null || b == null || a == b }
             .filter { !com.nuvio.tv.livetv.parental.ParentalControls.isLocked(it.groupId, it.group, s, user.lockedGroups) }
-            .sortedWith(compareBy({ trouble[it.key] ?: 0 }, { if (it.sourceId != failed.sourceId) 0 else 1 }))
+            .sortedWith(compareBy({ trouble[it.key] ?: 0 }, { com.nuvio.tv.livetv.data.SourceTrouble.stepDownRank(failed.name, it.name) }, { if (it.sourceId != failed.sourceId) 0 else 1 }))
             .firstOrNull() ?: return false
         viewModelScope.launch { prefs.recordTrouble(failedKey) }
         com.nuvio.tv.livetv.model.LiveTvLoadReport.add("Channel ${failed.name} won't play: switched to ${pick.name} (${pick.group})")

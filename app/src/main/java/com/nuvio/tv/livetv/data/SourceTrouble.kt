@@ -31,6 +31,15 @@ internal object SourceTrouble {
         return out
     }
 
+    private val HEAVY = Regex("""(?<![a-z0-9])(4k|uhd|2160p?|8k)(?![a-z0-9])""")
+
+    /** A 4K / UHD variant: the heaviest feed, the first to give way on a small box. */
+    fun heavyName(name: String): Boolean = HEAVY.containsMatchIn(name.lowercase())
+
+    /** Sort key for backups: when the channel that failed is 4K, lighter variants go first. */
+    fun stepDownRank(failedName: String, candidateName: String): Int =
+        if (heavyName(failedName) && heavyName(candidateName)) 1 else 0
+
     /** [stalls]: clock times (ms) of this channel's stalls so far. */
     fun shouldSwitch(stalls: List<Long>, now: Long): Boolean =
         stalls.count { now - it in 0..STALL_WINDOW_MS } >= STALLS_TO_SWITCH

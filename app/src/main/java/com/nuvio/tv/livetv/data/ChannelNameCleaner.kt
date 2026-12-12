@@ -95,6 +95,8 @@ internal object ChannelNameCleaner {
         var words = s.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
         // Providers' own typos for common words ("PREMIER LEAUGE").
         words = words.map { TYPOS[it] ?: it }
+        // A channel called just "LFC" is "LFC TV" in the guides (the provider drops the "TV").
+        if (words == listOf("lfc")) words = listOf("lfc", "tv")
         // "Auto Motor Sport Channel" is "Auto Motor Sport" in the guide; "Disney Channel" keeps it.
         if (words.size > 2 && words.last() == "channel") words = words.dropLast(1)
         // "Racing TV UK" is "Racing TV" in the guide; only when a country is already known to be British.

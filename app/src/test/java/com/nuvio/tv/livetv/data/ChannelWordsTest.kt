@@ -69,4 +69,18 @@ class ChannelWordsTest {
         val guide = ChannelNameCleaner.clean("Sky Sports Premier League")
         assertTrue(ChannelNameCleaner.same(ch, guide))
     }
+
+    @Test
+    fun lfcAloneIsLfcTv() {
+        val ch = ChannelNameCleaner.clean("UK| LFC HEVC FHD")
+        val guide = ChannelNameCleaner.clean("LFC TV HD")
+        assertTrue(ChannelNameCleaner.same(ch, guide))
+    }
+
+    @Test
+    fun otherChannelsWithLfcInTheNameAreNotChanged() {
+        val ch = ChannelNameCleaner.clean("UK| LFC Women")
+        val guide = ChannelNameCleaner.clean("LFC TV HD")
+        assertFalse(ChannelNameCleaner.same(ch, guide))
+    }
 }
