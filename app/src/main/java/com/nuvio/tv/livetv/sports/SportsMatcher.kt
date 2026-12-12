@@ -114,7 +114,9 @@ internal class SportsMatcher(private val db: EpgDatabase) {
         val ruleGuess = HashSet<String>()
         val networkEvents = teamEvents.filter { it.startMs > input.now - 5 * HOUR }.mapNotNull { ev ->
             val listed = ev.broadcasts.map { networkKey(it) }.toSet()
-            val guess = input.broadcastRules[ev.leagueId].orEmpty().filter { networkKey(it) !in listed }
+            val guess = (input.broadcastRules[ev.leagueId].orEmpty() + SaturdayThreePm.extraNetworks(ev.leagueId, ev.startMs))
+                .distinct()
+                .filter { networkKey(it) !in listed }
             guess.forEach { ruleGuess += ev.id + "|" + networkKey(it) }
             val all = ev.broadcasts + guess
             if (all.isEmpty()) null else ev.copy(broadcasts = all)
