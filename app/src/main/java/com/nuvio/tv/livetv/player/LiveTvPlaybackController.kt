@@ -1187,6 +1187,7 @@ class LiveTvPlaybackController @Inject constructor(
             .apply {
                 playWhenReady = true
                 addListener(listener)
+                registerMemoryNotes()
                 // Choppy video ("slide show"): how many frames the box couldn't show in time,
                 // in the start-up report, so we can see when it starts and what was going on.
                 setVideoFrameMetadataListener(frameListener)
@@ -1211,6 +1212,54 @@ class LiveTvPlaybackController @Inject constructor(
                     }
                 })
             }
+    }
+
+    // ---------------------------------------------------------------- low-memory notes
+
+    private var lastMemoryLevel = -1
+    private var lastMemoryAtMs = 0L
+    private var memoryNotesOn = false
+
+    /** Record-only: Android's "give memory back" warnings go in the start-up report. Changes nothing. */
+    private val memoryCallbacks = object : android.content.ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) = noteLowMemory(level)
+        override fun onLowMemory() = noteLowMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
+    }
+
+    private fun registerMemoryNotes() {
+        if (memoryNotesOn) return
+        runCatching { context.applicationContext.registerComponentCallbacks(memoryCallbacks) }
+            .onSuccess { memoryNotesOn = true }
+    }
+
+    private fun unregisterMemoryNotes() {
+        if (!memoryNotesOn) return
+        runCatching { context.applicationContext.unregisterComponentCallbacks(memoryCallbacks) }
+        memoryNotesOn = false
+    }
+
+    private fun noteLowMemory(level: Int) {
+        runCatching {
+            if (!LowMemoryNote.worthNoting(level)) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (LowMemoryNote.isRepeat(level, lastMemoryLevel, now, lastMemoryAtMs)) return
+            lastMemoryLevel = level
+            lastMemoryAtMs = now
+            val rt = Runtime.getRuntime()
+            val buffered = _player?.takeIf { it.playbackState != Player.STATE_IDLE }
+                ?.let { it.totalBufferedDuration / 1000 }
+            com.nuvio.tv.livetv.model.LiveTvLoadReport.add(
+                LowMemoryNote.describe(
+                    level = level,
+                    bufferCapMb = playerBufferBytes() shr 20,
+                    bufferedSeconds = buffered,
+                    usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024),
+                    maxMb = rt.maxMemory() / (1024 * 1024),
+                    channel = currentChannel?.name
+                )
+            )
+        }
     }
 
     // ---------------------------------------------------------------- picture watchdog
@@ -1763,6 +1812,7 @@ class LiveTvPlaybackController @Inject constructor(
         reconnectJob?.cancel()
         stallJob?.cancel()
         stallJob = null
+        unregisterMemoryNotes()
         _player?.removeListener(listener)
         _player?.release()
         _player = null
